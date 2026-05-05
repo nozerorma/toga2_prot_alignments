@@ -1,0 +1,1046 @@
+---
+title: "Primate Alignment Quality & Comparison Report"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-float: true
+    embed-resources: false
+    code-fold: true
+    theme: flatly
+  typst:
+    toc: true
+jupyter: python3
+execute:
+  dir: file
+
+# (Parameters are defined directly in the setup cell below)
+---
+
+```{=html}
+<style>
+.cell-output-display { margin-top: 2.2em; }
+h2, h3, h4 { margin-top: 1.8em; margin-bottom: 1.1em; }
+.nav-tabs   { margin-bottom: 1.4em; }
+</style>
+```
+
+```{python}
+#| label: setup
+#| include: false
+import os, re, warnings
+import numpy as np
+import pandas as pd
+from pathlib import Path
+from joblib import Parallel, delayed
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from itables import show
+import itables.options as opt
+
+warnings.filterwarnings("ignore")
+opt.maxBytes = 0
+
+def resolve_quarto_path(*parts: str) -> Path:
+    """Resolve a repo-relative path under Quarto/Jupyter's varying working dirs."""
+    rel_candidates = [Path(*parts), Path("..", *parts)]
+    base_candidates = []
+
+    def add_base(raw):
+        if not raw:
+            return
+        p = Path(raw).expanduser()
+        base_candidates.extend([p, p.parent])
+
+    for key in [
+        "QUARTO_PROJECT_ROOT",
+        "QUARTO_DOCUMENT_PATH",
+        "QUARTO_RENDER_INPUT",
+        "PWD",
+        "OLDPWD",
+    ]:
+        add_base(os.environ.get(key))
+
+    cwd = Path.cwd().resolve()
+    base_candidates.extend([cwd, *cwd.parents])
+
+    checked = []
+    seen = set()
+    for base in base_candidates:
+        for rel in rel_candidates:
+            candidate = (base / rel).resolve()
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            checked.append(candidate)
+            if candidate.exists():
+                return candidate
+
+    searched = "\n".join(str(path) for path in checked[:12])
+    raise FileNotFoundError(
+        f"Could not resolve {'/'.join(parts)}. Checked:\n{searched}"
+    )
+
+# ── Parameters (edit here to customise) ──────────────────────────────────────
+DIR_FASTA  = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Primates_BMGE/PROT"
+FASTA_EXT  = ".fa"
+DIR_PHYLIP = "/data/samanthafs/scratch/lab_anavarro/mramon/2.Primates/1.Primates_data/2.Alignments/Primate_alignments"
+PHYLIP_EXT = ".phy"
+LABEL_FA   = "New (FASTA)"
+LABEL_PHY  = "Reference (Phylip)"
+N_JOBS     = 8
+IQR_MULT   = 1.5
+
+# Tableau-10 palette
+T10 = px.colors.qualitative.T10
+COL_FA  = T10[0]   # blue
+COL_PHY = T10[1]   # orange
+
+# ── PDF / HTML rendering helpers ──────────────────────────────────────────────
+IS_PDF = os.environ.get("RENDER_FORMAT", "html") == "pdf"
+
+def show_fig(fig, height=None):
+    if fig.layout.annotations:
+        t = fig.layout.margin.t if fig.layout.margin.t else 50
+        fig.update_layout(margin_t=max(t, 90))
+    if IS_PDF:
+        from IPython.display import Image, display
+        display(Image(fig.to_image(format="png", width=1400,
+                                   height=height or 600, scale=2)))
+    else:
+        fig.show()
+
+def show_table(df, caption="", **kwargs):
+    if IS_PDF:
+        from IPython.display import Markdown, display
+        hdr = f"**{caption}**\n\n" if caption else ""
+        try:
+            display(Markdown(hdr + df.to_markdown(index=False)))
+        except Exception:
+            display(Markdown(hdr + df.to_string()))
+    else:
+        from itables import show as _show
+        _show(df, caption=caption, **kwargs)
+```
+
+# 1. Data Loading
+
+## FASTA parser
+
+```{python}
+#| label: fasta-parser
+def parse_fasta(filepath: str) -> dict | None:
+    """Parse a single FASTA alignment; returns summary dict or None."""
+    try:
+        with open(filepath) as fh:
+            lines = fh.readlines()
+
+        header_idx = [i for i, l in enumerate(lines) if l.startswith(">")]
+        n_seq = len(header_idx)
+        if n_seq == 0:
+            return None
+
+        # Species names: first token after ">"
+        species = [lines[i].lstrip(">").strip().split()[0] for i in header_idx]
+
+        # Extract sequences
+        seqs = []
+        for k, hi in enumerate(header_idx):
+            start = hi + 1
+            end   = header_idx[k + 1] if k + 1 < n_seq else len(lines)
+            seqs.append("".join(l.strip() for l in lines[start:end]))
+
+        aln_length  = len(seqs[0]) if seqs else 0
+        all_chars   = "".join(seqs)
+        total_chars = len(all_chars)
+        gap_count   = all_chars.count("-")
+        miss_count  = sum(all_chars.count(c) for c in "XxN?")
+
+        # Fully-gapped columns
+        fully_gapped_cols = 0
+        if n_seq > 0 and aln_length > 0:
+            arr = np.frombuffer(all_chars.encode(), dtype=np.uint8).reshape(n_seq, aln_length)
+            fully_gapped_cols = int((arr == ord("-")).all(axis=0).sum())
+
+        fname = os.path.basename(filepath)
+        gene  = fname
+        if FASTA_EXT and fname.endswith(FASTA_EXT):
+            gene = fname[: -len(FASTA_EXT)]
+
+        return dict(
+            gene              = gene,
+            filepath          = filepath,
+            n_species         = n_seq,
+            aln_length        = aln_length,
+            gap_count         = gap_count,
+            gap_prop          = gap_count / total_chars if total_chars > 0 else float("nan"),
+            missing_count     = miss_count,
+            missing_prop      = miss_count / total_chars if total_chars > 0 else float("nan"),
+            fully_gapped_cols = fully_gapped_cols,
+            species_list      = "|".join(sorted(species)),
+        )
+    except Exception:
+        return None
+```
+
+## Phylip parser
+
+```{python}
+#| label: phylip-parser
+def parse_phylip(filepath: str) -> dict | None:
+    """Parse a single relaxed-Phylip alignment; returns summary dict or None."""
+    try:
+        with open(filepath) as fh:
+            lines = fh.readlines()
+        if len(lines) < 2:
+            return None
+
+        header_parts = lines[0].split()
+        n_seq, aln_len = int(header_parts[0]), int(header_parts[1])
+        if n_seq < 1:
+            return None
+
+        seq_lines = [l.strip() for l in lines[1: n_seq + 1]]
+        parsed    = [l.split(None, 1) for l in seq_lines if l]
+        if any(len(p) < 2 for p in parsed) or len(parsed) != n_seq:
+            return None
+
+        species = [p[0] for p in parsed]
+        seqs    = [p[1].replace(" ", "") for p in parsed]
+
+        if any(len(s) == 0 for s in seqs):
+            return None
+
+        all_chars   = "".join(seqs)
+        total_chars = len(all_chars)
+        gap_count   = all_chars.count("-")
+        miss_count  = sum(all_chars.count(c) for c in "XxN?")
+
+        fully_gapped_cols = 0
+        if n_seq > 0 and len(seqs[0]) > 0:
+            arr = np.frombuffer(all_chars.encode(), dtype=np.uint8).reshape(n_seq, len(seqs[0]))
+            fully_gapped_cols = int((arr == ord("-")).all(axis=0).sum())
+
+        fname = os.path.basename(filepath)
+        gene  = fname
+        if PHYLIP_EXT and fname.endswith(PHYLIP_EXT):
+            gene = fname[: -len(PHYLIP_EXT)]
+
+        return dict(
+            gene              = gene,
+            filepath          = filepath,
+            n_species         = n_seq,
+            aln_length        = aln_len,
+            gap_count         = gap_count,
+            gap_prop          = gap_count / total_chars if total_chars > 0 else float("nan"),
+            missing_count     = miss_count,
+            missing_prop      = miss_count / total_chars if total_chars > 0 else float("nan"),
+            fully_gapped_cols = fully_gapped_cols,
+            species_list      = "|".join(sorted(species)),
+        )
+    except Exception:
+        return None
+```
+
+## Load all files
+
+```{python}
+#| label: load-files
+fasta_files  = sorted(Path(DIR_FASTA).glob(f"*{FASTA_EXT}"))
+phylip_files = sorted(Path(DIR_PHYLIP).glob(f"*{PHYLIP_EXT}"))
+
+print(f"FASTA  files found : {len(fasta_files)}")
+print(f"Phylip files found : {len(phylip_files)}")
+
+fasta_raw  = Parallel(n_jobs=N_JOBS, backend="threading")(
+    delayed(parse_fasta)(str(f)) for f in fasta_files)
+phylip_raw = Parallel(n_jobs=N_JOBS, backend="threading")(
+    delayed(parse_phylip)(str(f)) for f in phylip_files)
+
+def to_df(raw_list, label):
+    records = [r for r in raw_list if r is not None]
+    df = pd.DataFrame(records)
+    df["set"] = label
+    df["gene_id"] = df["gene"].str.split(".").str[0]
+    return df
+
+df_fa  = to_df(fasta_raw,  LABEL_FA)
+df_phy = to_df(phylip_raw, LABEL_PHY)
+
+print(f"\nParsed FASTA  alignments : {len(df_fa)}")
+print(f"Parsed Phylip alignments : {len(df_phy)}")
+```
+
+---
+
+# 2. Overview
+
+```{python}
+#| label: overview
+fa_genes  = set(df_fa["gene_id"].unique())
+phy_genes = set(df_phy["gene_id"].unique())
+
+n_shared      = len(fa_genes & phy_genes)
+n_only_fa     = len(fa_genes - phy_genes)
+n_only_phy    = len(phy_genes - fa_genes)
+
+overview = pd.DataFrame({
+    "Metric": [
+        f"Alignments in {LABEL_FA}",
+        f"Alignments in {LABEL_PHY}",
+        "Genes in both sets",
+        f"Only in {LABEL_FA}",
+        f"Only in {LABEL_PHY}",
+    ],
+    "Value": [len(df_fa), len(df_phy), n_shared, n_only_fa, n_only_phy],
+})
+show_table(overview, paging=False, searching=False, caption="Set overview")
+```
+
+```{python}
+#| label: venn-bar
+bar_df = pd.DataFrame({
+    "Category": ["Shared", f"Only in {LABEL_FA}", f"Only in {LABEL_PHY}"],
+    "Count":    [n_shared, n_only_fa, n_only_phy],
+})
+fig = px.bar(
+    bar_df, x="Category", y="Count",
+    color="Category",
+    color_discrete_sequence=[T10[2], T10[0], T10[1]],
+    text="Count",
+    title="Gene set overlap",
+)
+fig.update_traces(textposition="outside")
+fig.update_layout(showlegend=False, xaxis_title=None)
+show_fig(fig)
+```
+
+---
+
+# 3. Summary Statistics
+
+```{python}
+#| label: summary-stats
+df_all = pd.concat([df_fa, df_phy], ignore_index=True)
+
+stats = df_all.groupby("set").agg(
+    N_alignments        = ("gene_id", "count"),
+    Median_n_species    = ("n_species",    "median"),
+    Mean_n_species      = ("n_species",    "mean"),
+    SD_n_species        = ("n_species",    "std"),
+    Min_n_species       = ("n_species",    "min"),
+    Max_n_species       = ("n_species",    "max"),
+    Median_aln_length   = ("aln_length",   "median"),
+    Mean_aln_length     = ("aln_length",   "mean"),
+    Median_gap_prop     = ("gap_prop",     "median"),
+    Mean_gap_prop       = ("gap_prop",     "mean"),
+    Median_missing_prop = ("missing_prop", "median"),
+).round(4).T
+
+show_table(stats, caption="Summary statistics per set")
+```
+
+---
+
+# 4. Number of Species per Alignment {.tabset}
+
+## Distribution
+
+```{python}
+#| label: species-distribution
+fig = make_subplots(rows=1, cols=2,
+                    subplot_titles=["Histogram", "Violin"])
+
+for i, (label, color) in enumerate([(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]):
+    sub = df_all[df_all["set"] == label]
+    fig.add_trace(
+        go.Histogram(x=sub["n_species"], name=label,
+                     marker_color=color, opacity=0.7, nbinsx=40),
+        row=1, col=1
+    )
+    fig.add_trace(
+        go.Violin(y=sub["n_species"], name=label, box_visible=True,
+                  meanline_visible=True, fillcolor=color, opacity=0.6,
+                  line_color=color, showlegend=False),
+        row=1, col=2
+    )
+
+fig.update_layout(barmode="overlay", title="Distribution of species per alignment",
+                  height=450)
+show_fig(fig)
+```
+
+## ECDF
+
+```{python}
+#| label: species-ecdf
+fig = go.Figure()
+for label, color in [(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]:
+    sub = df_all[df_all["set"] == label]["n_species"].dropna().sort_values()
+    ecdf = np.arange(1, len(sub) + 1) / len(sub)
+    fig.add_trace(go.Scatter(x=sub, y=ecdf, mode="lines", name=label,
+                             line=dict(color=color, width=2)))
+fig.update_layout(title="ECDF — number of species per alignment",
+                  xaxis_title="Number of species",
+                  yaxis_title="Cumulative proportion")
+show_fig(fig)
+```
+
+## Species count bins
+
+```{python}
+#| label: species-bins
+bins   = [0, 5, 10, 20, 30, 50, 75, 100, 150, 10000]
+labels = ["1-5", "6-10", "11-20", "21-30", "31-50", "51-75", "76-100", "101-150", ">150"]
+df_all["species_bin"] = pd.cut(df_all["n_species"], bins=bins, labels=labels)
+bin_counts = df_all.groupby(["set", "species_bin"], observed=False).size().reset_index(name="n")
+
+fig = px.bar(bin_counts, x="species_bin", y="n", color="set",
+             color_discrete_map={LABEL_FA: COL_FA, LABEL_PHY: COL_PHY},
+             barmode="group",
+             title="Alignments per species-count bin",
+             labels={"species_bin": "Number of species", "n": "Number of alignments"})
+show_fig(fig)
+```
+
+---
+
+# 5. Alignment Length {.tabset}
+
+## Distribution
+
+```{python}
+#| label: length-dist
+fig = make_subplots(rows=1, cols=2,
+                    subplot_titles=["Density (log x)", "Boxplot (log y)"])
+
+for label, color in [(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]:
+    sub = df_all[df_all["set"] == label]["aln_length"].dropna()
+    log_vals = np.log10(sub[sub > 0])
+    xs = np.linspace(log_vals.min(), log_vals.max(), 200)
+    from scipy.stats import gaussian_kde
+    kde = gaussian_kde(log_vals)
+    fig.add_trace(go.Scatter(x=10**xs, y=kde(xs), mode="lines", name=label,
+                             line=dict(color=color, width=2), fill="tozeroy", opacity=0.3),
+                  row=1, col=1)
+    fig.add_trace(go.Box(y=sub, name=label, marker_color=color, boxmean=True),
+                  row=1, col=2)
+
+fig.update_xaxes(type="log", row=1, col=1)
+fig.update_yaxes(type="log", row=1, col=2)
+fig.update_layout(title="Alignment length distribution", height=450)
+show_fig(fig)
+```
+
+## Length ECDF
+
+```{python}
+#| label: length-ecdf
+fig = go.Figure()
+for label, color in [(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]:
+    sub = df_all[df_all["set"] == label]["aln_length"].dropna().sort_values()
+    ecdf = np.arange(1, len(sub) + 1) / len(sub)
+    fig.add_trace(go.Scatter(x=sub, y=ecdf, mode="lines", name=label,
+                             line=dict(color=color, width=2)))
+fig.update_xaxes(type="log", title="Alignment length (aa, log scale)")
+fig.update_layout(title="ECDF — alignment length",
+                  yaxis_title="Cumulative proportion")
+show_fig(fig)
+```
+
+---
+
+# 6. Gap & Missing Data {.tabset}
+
+## Gap proportion
+
+```{python}
+#| label: gap-dist
+fig = make_subplots(rows=1, cols=2, subplot_titles=["Density", "Violin"])
+for label, color in [(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]:
+    sub = df_all[df_all["set"] == label]["gap_prop"].dropna()
+    sub = sub[sub > 0]
+    if len(sub) < 2:
+        continue
+    from scipy.stats import gaussian_kde
+    xs  = np.linspace(sub.min(), sub.max(), 300)
+    kde = gaussian_kde(sub)
+    fig.add_trace(go.Scatter(x=xs, y=kde(xs), mode="lines", name=label,
+                             line=dict(color=color, width=2), fill="tozeroy", opacity=0.3),
+                  row=1, col=1)
+    fig.add_trace(go.Violin(y=sub, name=label, box_visible=True,
+                            meanline_visible=True, fillcolor=color, opacity=0.6,
+                            line_color=color, showlegend=False),
+                  row=1, col=2)
+
+fig.update_layout(title="Gap proportion distribution", height=450)
+fig.update_xaxes(tickformat=".0%", row=1, col=1)
+fig.update_yaxes(tickformat=".0%", row=1, col=2)
+show_fig(fig)
+```
+
+## Missing data (X/N/?)
+
+```{python}
+#| label: missing-dist
+fig = go.Figure()
+for label, color in [(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]:
+    sub = df_all[df_all["set"] == label]["missing_prop"].dropna()
+    sub = sub[sub > 0]
+    if len(sub) < 2:
+        continue
+    from scipy.stats import gaussian_kde
+    xs  = np.linspace(sub.min(), sub.max(), 300)
+    kde = gaussian_kde(sub)
+    fig.add_trace(go.Scatter(x=xs, y=kde(xs), mode="lines", name=label,
+                             line=dict(color=color, width=2), fill="tozeroy", opacity=0.3))
+
+fig.update_layout(title="Missing data (X/N/?) proportion distribution",
+                  xaxis_title="Missing proportion",
+                  yaxis_title="Density",
+                  xaxis_tickformat=".2%")
+show_fig(fig)
+```
+
+## Gap vs species
+
+```{python}
+#| label: gap-vs-species
+fig = go.Figure()
+for label, color in [(LABEL_FA, COL_FA), (LABEL_PHY, COL_PHY)]:
+    sub = df_all[df_all["set"] == label]
+    fig.add_trace(go.Scatter(
+        x=sub["n_species"], y=sub["gap_prop"],
+        mode="markers", name=label,
+        marker=dict(color=color, opacity=0.3, size=4),
+    ))
+fig.update_layout(title="Gap proportion vs. number of species",
+                  xaxis_title="Number of species",
+                  yaxis_title="Gap proportion",
+                  yaxis_tickformat=".1%")
+show_fig(fig)
+```
+
+## Fully-gapped columns
+
+```{python}
+#| label: fully-gapped
+sub = df_all.dropna(subset=["fully_gapped_cols"])
+fig = px.histogram(sub, x="fully_gapped_cols", color="set",
+                   color_discrete_map={LABEL_FA: COL_FA, LABEL_PHY: COL_PHY},
+                   barmode="overlay", nbins=50, opacity=0.7,
+                   title="Fully-gapped columns per alignment",
+                   labels={"fully_gapped_cols": "Number of fully-gapped columns"})
+show_fig(fig)
+```
+
+---
+
+# 7. Species Coverage Heatmap
+
+```{python}
+#| label: species-coverage
+def species_coverage(df, label):
+    rows = []
+    total = len(df)
+    for _, row in df.iterrows():
+        for sp in str(row["species_list"]).split("|"):
+            if sp:
+                rows.append({"species": sp, "set": label})
+    cov = pd.DataFrame(rows).groupby(["set", "species"]).size().reset_index(name="n_alignments")
+    cov["pct_coverage"] = cov["n_alignments"] / total
+    return cov
+
+cov_fa  = species_coverage(df_fa,  LABEL_FA)
+cov_phy = species_coverage(df_phy, LABEL_PHY)
+cov_all = pd.concat([cov_fa, cov_phy], ignore_index=True)
+
+top_sp = (cov_all.groupby("species")["n_alignments"].sum()
+          .nlargest(60).index.tolist())
+cov_top = cov_all[cov_all["species"].isin(top_sp)].copy()
+
+heatmap_df = cov_top.pivot_table(
+    index="species", columns="set", values="pct_coverage", fill_value=0
+)
+fig = px.imshow(
+    heatmap_df,
+    color_continuous_scale="RdYlGn",
+    zmin=0, zmax=1,
+    title="Species coverage — top 60 species (proportion of alignments)",
+    labels=dict(color="Coverage"),
+    height=900,
+)
+fig.update_xaxes(title=None)
+show_fig(fig)
+```
+
+```{python}
+#| label: species-coverage-table
+cov_wide = cov_all.pivot_table(
+    index="species", columns="set",
+    values=["n_alignments", "pct_coverage"], fill_value=0,
+).round(4)
+cov_wide.columns = [f"{v}_{k}" for v, k in cov_wide.columns]
+cov_wide = cov_wide.reset_index().sort_values(
+    f"n_alignments_{LABEL_FA}", ascending=False)
+show_table(cov_wide, caption="Species coverage per set", maxBytes=0)
+```
+
+---
+
+# 8. Cross-set Comparison (Shared Genes)
+
+```{python}
+#| label: shared-genes
+df_shared = df_fa[["gene_id", "n_species", "aln_length", "gap_prop", "missing_prop"]].merge(
+    df_phy[["gene_id", "n_species", "aln_length", "gap_prop", "missing_prop"]],
+    on="gene_id", suffixes=("_FA", "_PHY")
+)
+print(f"Shared genes for comparison: {len(df_shared)}")
+```
+
+## Species count comparison
+
+```{python}
+#| label: compare-species
+fig = make_subplots(rows=1, cols=2,
+                    subplot_titles=["Phylip vs FASTA species count",
+                                    "Δ species (FASTA − Phylip)"])
+
+fig.add_trace(go.Scatter(
+    x=df_shared["n_species_PHY"], y=df_shared["n_species_FA"],
+    mode="markers", marker=dict(opacity=0.3, size=4, color="#455A64"),
+    showlegend=False), row=1, col=1)
+mn = min(df_shared["n_species_PHY"].min(), df_shared["n_species_FA"].min())
+mx = max(df_shared["n_species_PHY"].max(), df_shared["n_species_FA"].max())
+fig.add_trace(go.Scatter(x=[mn, mx], y=[mn, mx], mode="lines",
+                         line=dict(color="red", dash="dash"), showlegend=False),
+              row=1, col=1)
+
+delta = df_shared["n_species_FA"] - df_shared["n_species_PHY"]
+fig.add_trace(go.Histogram(x=delta, marker_color=T10[2], opacity=0.8, showlegend=False),
+              row=1, col=2)
+fig.add_vline(x=0, line_color="red", line_dash="dash", row=1, col=2)
+
+fig.update_xaxes(title_text=f"N species — {LABEL_PHY}", row=1, col=1)
+fig.update_yaxes(title_text=f"N species — {LABEL_FA}",  row=1, col=1)
+fig.update_xaxes(title_text="Δ species", row=1, col=2)
+fig.update_layout(title="Species count comparison", height=450)
+show_fig(fig)
+```
+
+## Alignment length comparison
+
+```{python}
+#| label: compare-length
+fig = make_subplots(rows=1, cols=2,
+                    subplot_titles=["Length: Phylip vs FASTA (log-log)",
+                                    "Length ratio (log scale)"])
+
+fig.add_trace(go.Scatter(
+    x=df_shared["aln_length_PHY"], y=df_shared["aln_length_FA"],
+    mode="markers", marker=dict(opacity=0.3, size=4, color="#455A64"),
+    showlegend=False), row=1, col=1)
+mn = min(df_shared["aln_length_PHY"].min(), df_shared["aln_length_FA"].min())
+mx = max(df_shared["aln_length_PHY"].max(), df_shared["aln_length_FA"].max())
+fig.add_trace(go.Scatter(x=[mn, mx], y=[mn, mx], mode="lines",
+                         line=dict(color="red", dash="dash"), showlegend=False),
+              row=1, col=1)
+
+ratio = df_shared["aln_length_FA"] / df_shared["aln_length_PHY"]
+fig.add_trace(go.Histogram(x=np.log10(ratio[ratio > 0]),
+                            marker_color=T10[3], opacity=0.8, showlegend=False),
+              row=1, col=2)
+fig.add_vline(x=0, line_color="red", line_dash="dash", row=1, col=2)
+
+fig.update_xaxes(type="log", row=1, col=1)
+fig.update_yaxes(type="log", row=1, col=1)
+fig.update_xaxes(title_text="log10(FASTA length / Phylip length)", row=1, col=2)
+fig.update_layout(title="Alignment length comparison", height=450)
+show_fig(fig)
+```
+
+## Gap proportion comparison
+
+```{python}
+#| label: compare-gap
+fig = px.scatter(
+    df_shared, x="gap_prop_PHY", y="gap_prop_FA",
+    opacity=0.3, color_discrete_sequence=[T10[4]],
+    title="Gap proportion: Phylip vs FASTA",
+    labels={"gap_prop_PHY": f"Gap prop — {LABEL_PHY}",
+            "gap_prop_FA":  f"Gap prop — {LABEL_FA}"},
+)
+mn = min(df_shared["gap_prop_PHY"].min(), df_shared["gap_prop_FA"].min())
+mx = max(df_shared["gap_prop_PHY"].max(), df_shared["gap_prop_FA"].max())
+fig.add_trace(go.Scatter(x=[mn, mx], y=[mn, mx], mode="lines",
+                         line=dict(color="red", dash="dash"), showlegend=False))
+fig.update_traces(marker_size=4)
+fig.update_xaxes(tickformat=".1%")
+fig.update_yaxes(tickformat=".1%")
+show_fig(fig)
+```
+
+---
+
+# 9. Outlier Detection {.tabset}
+
+```{python}
+#| label: outlier-function
+def flag_outliers(df: pd.DataFrame, col: str, mult: float = IQR_MULT) -> pd.DataFrame:
+    df = df.copy()
+    q1, q3 = df[col].quantile(0.25), df[col].quantile(0.75)
+    iqr = q3 - q1
+    df[f"{col}_outlier"] = (df[col] < q1 - mult * iqr) | (df[col] > q3 + mult * iqr)
+    return df
+
+for col in ["n_species", "aln_length", "gap_prop"]:
+    df_fa  = flag_outliers(df_fa,  col)
+    df_phy = flag_outliers(df_phy, col)
+```
+
+## Outlier summary
+
+```{python}
+#| label: outlier-summary
+def summarise_outliers(df, label):
+    return {
+        "set":           label,
+        "n_species_out": int(df["n_species_outlier"].sum()),
+        "aln_len_out":   int(df["aln_length_outlier"].sum()),
+        "gap_prop_out":  int(df["gap_prop_outlier"].sum()),
+    }
+
+out_summary = pd.DataFrame([
+    summarise_outliers(df_fa,  LABEL_FA),
+    summarise_outliers(df_phy, LABEL_PHY),
+])
+show_table(out_summary, caption=f"Outlier counts (IQR×{IQR_MULT})", paging=False)
+```
+
+## Few-species outliers
+
+```{python}
+#| label: outlier-low-species
+low_sp = (pd.concat([df_fa, df_phy])
+          .sort_values("n_species")
+          .groupby("set", group_keys=False)
+          .head(20)
+          [["set", "gene_id", "n_species", "aln_length", "gap_prop"]]
+          .sort_values(["set", "n_species"]))
+low_sp["gap_prop"] = low_sp["gap_prop"].map("{:.2%}".format)
+show_table(low_sp, caption="20 alignments with fewest species per set")
+```
+
+## High-gap outliers
+
+```{python}
+#| label: outlier-high-gap
+hi_gap = pd.concat([df_fa, df_phy])
+hi_gap = hi_gap[hi_gap["gap_prop_outlier"] == True][
+    ["set", "gene_id", "n_species", "aln_length", "gap_prop", "missing_prop"]
+].sort_values(["set", "gap_prop"], ascending=[True, False])
+hi_gap["gap_prop"]     = hi_gap["gap_prop"].map("{:.2%}".format)
+hi_gap["missing_prop"] = hi_gap["missing_prop"].map("{:.2%}".format)
+show_table(hi_gap, caption="High-gap outliers")
+```
+
+## Extreme-length outliers
+
+```{python}
+#| label: outlier-length
+ext_len = pd.concat([df_fa, df_phy])
+ext_len = ext_len[ext_len["aln_length_outlier"] == True][
+    ["set", "gene_id", "n_species", "aln_length", "gap_prop"]
+].sort_values(["set", "aln_length"], ascending=[True, False])
+ext_len["gap_prop"] = ext_len["gap_prop"].map("{:.2%}".format)
+show_table(ext_len, caption="Alignment length outliers")
+```
+
+---
+
+# 10. Genes Unique to Each Set
+
+```{python}
+#| label: unique-genes
+genes_only_fa  = fa_genes  - phy_genes
+genes_only_phy = phy_genes - fa_genes
+print(f"Genes only in {LABEL_FA:<20} : {len(genes_only_fa)}")
+print(f"Genes only in {LABEL_PHY:<20} : {len(genes_only_phy)}")
+```
+
+```{python}
+#| label: unique-genes-fasta
+if genes_only_fa:
+    sub = df_fa[df_fa["gene_id"].isin(genes_only_fa)][
+        ["gene_id", "n_species", "aln_length", "gap_prop"]
+    ].sort_values("gene_id").copy()
+    sub["gap_prop"] = sub["gap_prop"].map("{:.2%}".format)
+    show_table(sub, caption=f"Genes only in {LABEL_FA}")
+```
+
+```{python}
+#| label: unique-genes-phylip
+if genes_only_phy:
+    sub = df_phy[df_phy["gene_id"].isin(genes_only_phy)][
+        ["gene_id", "n_species", "aln_length", "gap_prop"]
+    ].sort_values("gene_id").copy()
+    sub["gap_prop"] = sub["gap_prop"].map("{:.2%}".format)
+    show_table(sub, caption=f"Genes only in {LABEL_PHY}")
+```
+
+---
+
+# 11. Species Taxonomy & Clade Overlap
+
+```{python}
+#| label: taxid-setup
+TAXID_FILE = resolve_quarto_path(
+    "taxa_info", "taxid_species_family_primates.tsv"
+)
+
+# Load taxid table (scientific names + synonyms)
+tax = pd.read_csv(TAXID_FILE, sep="\t", dtype=str)
+print(f"Using taxid table: {TAXID_FILE}")
+print(f"Taxid table rows: {len(tax)}")
+print(tax["name_class"].value_counts().to_string())
+```
+
+```{python}
+#| label: species-extraction
+# Collect all unique species across both sets
+def extract_species(df: pd.DataFrame) -> set:
+    sp = set()
+    for sl in df["species_list"].dropna():
+        sp.update(s for s in str(sl).split("|") if s)
+    return sp
+
+sp_fa  = extract_species(df_fa)
+sp_phy = extract_species(df_phy)
+
+sp_shared     = sp_fa & sp_phy
+sp_only_fa    = sp_fa - sp_phy
+sp_only_phy   = sp_phy - sp_fa
+sp_all        = sp_fa | sp_phy
+
+print(f"Unique species in {LABEL_FA:<20}: {len(sp_fa)}")
+print(f"Unique species in {LABEL_PHY:<20}: {len(sp_phy)}")
+print(f"Shared species                  : {len(sp_shared)}")
+print(f"Only in {LABEL_FA:<20}: {len(sp_only_fa)}")
+print(f"Only in {LABEL_PHY:<20}: {len(sp_only_phy)}")
+```
+
+```{python}
+#| label: taxid-mapping
+# Build mapping: species_name (any name_class) → {tax_id, family, canonical_name}
+# Prefer scientific name for display; synonyms used only for lookup
+tax_sci = tax[tax["name_class"] == "scientific name"][["tax_id", "species", "family"]].copy()
+tax_sci = tax_sci.rename(columns={"species": "canonical"})
+
+# All names (scientific + synonyms) → tax_id
+name2taxid = {}
+for _, row in tax.iterrows():
+    sp = row["species"].strip()
+    if sp:
+        name2taxid[sp] = row["tax_id"]
+
+# tax_id → canonical + family
+taxid2info = {}
+for _, row in tax_sci.iterrows():
+    taxid2info[row["tax_id"]] = {
+        "canonical": row["canonical"],
+        "family":    row["family"],
+    }
+
+def map_species(name: str) -> dict:
+    """Return taxonomy info for a species name (tries exact, then space↔underscore swap)."""
+    name = name.strip()
+    taxid = name2taxid.get(name)
+    if taxid is None:
+        # Try swapping underscores↔spaces
+        alt = name.replace("_", " ") if "_" in name else name.replace(" ", "_")
+        taxid = name2taxid.get(alt)
+    if taxid is None:
+        return {"tax_id": None, "canonical": name, "family": "Unknown"}
+    info = taxid2info.get(taxid, {"canonical": name, "family": "Unknown"})
+    return {"tax_id": taxid, **info}
+
+# Build per-species table
+rows = []
+for sp in sorted(sp_all):
+    info   = map_species(sp)
+    status = ("Shared"
+              if sp in sp_shared
+              else (f"Only {LABEL_FA}"
+                    if sp in sp_only_fa
+                    else f"Only {LABEL_PHY}"))
+    rows.append({
+        "species":   sp,
+        "canonical": info["canonical"],
+        "family":    info["family"],
+        "tax_id":    info["tax_id"],
+        "status":    status,
+        "in_taxdb":  info["tax_id"] is not None,
+    })
+
+sp_df = pd.DataFrame(rows)
+unmapped = sp_df[~sp_df["in_taxdb"]]
+print(f"\nSpecies not found in taxid table: {len(unmapped)}")
+if len(unmapped):
+    print(unmapped[["species", "status"]].to_string(index=False))
+```
+
+## Species status overview
+
+```{python}
+#| label: species-status-bar
+status_counts = sp_df["status"].value_counts().reset_index()
+status_counts.columns = ["Status", "Count"]
+color_map = {
+    "Shared":            T10[2],
+    f"Only {LABEL_FA}":  COL_FA,
+    f"Only {LABEL_PHY}": COL_PHY,
+}
+fig = px.bar(
+    status_counts, x="Status", y="Count",
+    color="Status", color_discrete_map=color_map,
+    text="Count",
+    title="Species presence across alignment sets",
+)
+fig.update_traces(textposition="outside")
+fig.update_layout(showlegend=False, xaxis_title=None)
+show_fig(fig)
+```
+
+## Non-overlapping species by clade
+
+```{python}
+#| label: exclusive-by-family
+excl = sp_df[sp_df["status"] != "Shared"].copy()
+family_counts = (excl.groupby(["family", "status"])
+                 .size().reset_index(name="n_species"))
+
+fig = px.bar(
+    family_counts.sort_values("n_species", ascending=False),
+    x="family", y="n_species", color="status",
+    color_discrete_map=color_map,
+    barmode="group",
+    title="Non-overlapping species by primate family",
+    labels={"family": "Family", "n_species": "Number of species",
+            "status": "Present in"},
+)
+fig.update_xaxes(tickangle=40)
+fig.update_layout(height=500)
+show_fig(fig)
+```
+
+## Family-level coverage heatmap
+
+```{python}
+#| label: family-heatmap
+# For each family, what fraction of its species appear in each set?
+fam_sp = sp_df[sp_df["family"] != "Unknown"].copy()
+total_per_fam = fam_sp.groupby("family")["species"].nunique().rename("total")
+fa_per_fam    = (fam_sp[fam_sp["status"].isin(["Shared", f"Only {LABEL_FA}"])]
+                 .groupby("family")["species"].nunique().rename(LABEL_FA))
+phy_per_fam   = (fam_sp[fam_sp["status"].isin(["Shared", f"Only {LABEL_PHY}"])]
+                 .groupby("family")["species"].nunique().rename(LABEL_PHY))
+
+fam_cov = pd.concat([total_per_fam, fa_per_fam, phy_per_fam], axis=1).fillna(0)
+fam_cov[f"pct_{LABEL_FA}"]  = fam_cov[LABEL_FA]  / fam_cov["total"]
+fam_cov[f"pct_{LABEL_PHY}"] = fam_cov[LABEL_PHY] / fam_cov["total"]
+fam_cov = fam_cov.reset_index().sort_values("total", ascending=False)
+
+hm_data = fam_cov.set_index("family")[[f"pct_{LABEL_FA}", f"pct_{LABEL_PHY}"]].T
+hm_data.index = [LABEL_FA, LABEL_PHY]
+
+fig = px.imshow(
+    hm_data,
+    color_continuous_scale="RdYlGn",
+    zmin=0, zmax=1,
+    title="Fraction of known primate species per family covered by each set",
+    labels=dict(color="Coverage"),
+    height=300,
+    text_auto=".0%",
+)
+fig.update_xaxes(tickangle=40, title=None)
+fig.update_yaxes(title=None)
+show_fig(fig)
+```
+
+## Exclusive species table
+
+```{python}
+#| label: exclusive-species-table
+excl_out = excl[["species", "canonical", "family", "tax_id", "status"]].sort_values(
+    ["status", "family", "species"])
+excl_out["tax_id"] = excl_out["tax_id"].fillna("—")
+show_table(excl_out, caption="Species present in only one set (with family & tax_id)")
+```
+
+## Unknown / unmatched species
+
+```{python}
+#| label: unmatched-species
+if len(unmapped) > 0:
+    show_table(unmapped[["species", "status"]].sort_values(["status", "species"]),
+         caption="Species not found in taxid reference (check for name variants)")
+else:
+    print("All species matched successfully in the taxid reference.")
+```
+
+---
+
+# 12. Full Data Tables {.tabset}
+
+## FASTA set
+
+```{python}
+#| label: table-fasta
+cols = ["gene_id", "n_species", "aln_length", "gap_prop", "missing_prop",
+        "fully_gapped_cols", "n_species_outlier", "gap_prop_outlier", "aln_length_outlier"]
+out_fa = df_fa[[c for c in cols if c in df_fa.columns]].sort_values("gene_id").copy()
+out_fa["gap_prop"]     = out_fa["gap_prop"].round(4)
+out_fa["missing_prop"] = out_fa["missing_prop"].round(4)
+show_table(out_fa, caption=f"All alignments — {LABEL_FA}")
+```
+
+## Phylip set
+
+```{python}
+#| label: table-phylip
+cols = ["gene_id", "n_species", "aln_length", "gap_prop", "missing_prop",
+        "fully_gapped_cols", "n_species_outlier", "gap_prop_outlier", "aln_length_outlier"]
+out_phy = df_phy[[c for c in cols if c in df_phy.columns]].sort_values("gene_id").copy()
+out_phy["gap_prop"]     = out_phy["gap_prop"].round(4)
+out_phy["missing_prop"] = out_phy["missing_prop"].round(4)
+show_table(out_phy, caption=f"All alignments — {LABEL_PHY}")
+```
+
+## Shared genes comparison
+
+```{python}
+#| label: table-shared
+cmp = df_shared.copy()
+cmp["delta_species"] = cmp["n_species_FA"]  - cmp["n_species_PHY"]
+cmp["ratio_length"]  = (cmp["aln_length_FA"] / cmp["aln_length_PHY"]).round(3)
+cmp["delta_gap"]     = (cmp["gap_prop_FA"]   - cmp["gap_prop_PHY"]).round(4)
+show_table(cmp.sort_values("gene_id"), caption="Shared genes — side-by-side comparison")
+```
+
+---
+
+# 13. Session Info
+
+```{python}
+#| label: session
+import sys, importlib
+print(f"Python  : {sys.version}")
+for mod in ["numpy", "pandas", "plotly", "joblib", "scipy", "itables"]:
+    try:
+        print(f"{mod:<12}: {importlib.import_module(mod).__version__}")
+    except Exception:
+        pass
+```

@@ -1,0 +1,877 @@
+---
+title: "Mammals CDS Alignment Quality Report"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float:
+      collapsed: false
+    theme: flatly
+    highlight: tango
+    code_folding: hide
+    df_print: paged
+params:
+  # Directory containing CDS codon alignments (.fa files)
+  dir_cds: "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Mammals_cds"
+  fasta_ext: ".fa"
+  # Metadata TSV (assembly → species mapping)
+  metadata_tsv: "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/taxa_info/assemblies_and_species_mammals_merged.tsv"
+  # Chi2 p-value threshold (matches chisq-test.py default)
+  chi2_threshold: 0.05
+  # Minimum species required after all filters (for recommendation)
+  min_species: 4
+  # Number of cores for parallel processing
+  n_cores: 4
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width  = 10,
+  fig.height = 6
+)
+```
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(DT)
+  library(parallel)
+  library(scales)
+  library(patchwork)
+  library(knitr)
+  library(kableExtra)
+  library(stringr)
+})
+
+theme_set(theme_bw(base_size = 12))
+
+# Colour palette used throughout
+COL_RAW   <- "#455A64"
+COL_CHI2  <- "#FF9800"
+COL_DEDUP <- "#2196F3"
+COL_FINAL <- "#4CAF50"
+```
+
+---
+
+# 1. Data Loading {.tabset}
+
+## CDS parser
+
+Each file is a **codon-level nucleotide alignment**: every position triplet
+is one codon. Ambiguous codons are those containing at least one `N`, `-`, or
+`X` character (exactly the definition used by `chisq-test.py`).
+
+```{r cds-parser}
+#' Parse a single CDS codon FASTA alignment
+#'
+#' Returns a list with:
+#'   gene, filepath, n_species, aln_nt_length, aln_codon_length,
+#'   gap_codon_prop, amb_codon_prop, species_list,
+#'   per_seq  (data.frame with one row per sequence)
+parse_cds <- function(filepath) {
+  tryCatch({
+    lines <- readLines(filepath, warn = FALSE)
+    header_idx <- which(startsWith(lines, ">"))
+    n_seq <- length(header_idx)
+    if (n_seq == 0) return(NULL)
+
+    # Assembly names (sequence IDs) — first whitespace-delimited token
+    asm_names <- trimws(sub("\\s.*", "", sub("^>", "", lines[header_idx])))
+
+    # Extract sequences
+    get_seq <- function(i) {
+      start <- header_idx[i] + 1L
+      end   <- if (i < n_seq) header_idx[i + 1L] - 1L else length(lines)
+      if (start > end) return("")
+      paste(lines[start:end], collapse = "")
+    }
+    seqs <- vapply(seq_len(n_seq), get_seq, character(1))
+
+    aln_nt <- nchar(seqs[1])
+    n_codons_total <- aln_nt %/% 3L
+
+    # Per-sequence codon counting
+    ambig_chars <- c("N", "n", "-", "X", "x", "?")
+
+    count_codons <- function(seq) {
+      chars <- strsplit(seq, "")[[1]]
+      nc    <- length(chars) %/% 3L
+      well  <- 0L; amb <- 0L
+      for (i in seq_len(nc)) {
+        codon <- chars[((i - 1L) * 3L + 1L):(i * 3L)]
+        if (any(codon %in% ambig_chars)) amb <- amb + 1L else well <- well + 1L
+      }
+      c(well = well, amb = amb)
+    }
+
+    codon_mat <- vapply(seqs, count_codons, integer(2))   # 2 × n_seq
+    well_vec  <- codon_mat["well", ]
+    amb_vec   <- codon_mat["amb", ]
+
+    per_seq <- data.frame(
+      assembly      = asm_names,
+      well_codons   = well_vec,
+      amb_codons    = amb_vec,
+      total_codons  = well_vec + amb_vec,
+      amb_prop      = amb_vec  / (well_vec + amb_vec),
+      stringsAsFactors = FALSE
+    )
+
+    total_codons <- sum(per_seq$total_codons)
+    total_amb    <- sum(amb_vec)
+    total_well   <- sum(well_vec)
+
+    # Gap-only codons: every character in the codon is "-"
+    gap_only_codons <- NA_integer_
+    if (aln_nt > 0) {
+      mat            <- do.call(rbind, strsplit(seqs, ""))
+      gap_mat        <- mat == "-"
+      gap_only_cols  <- which(apply(gap_mat, 2, all))
+      # Count triplets where all 3 positions are gap-only columns
+      n_triplets     <- aln_nt %/% 3L
+      gap_only_codons <- sum(vapply(seq_len(n_triplets), function(i) {
+        cols <- ((i - 1L) * 3L + 1L):(i * 3L)
+        all(cols %in% gap_only_cols)
+      }, logical(1)))
+    }
+
+    # Gene name: between "#" and ".codonified"
+    base   <- basename(filepath)
+    gene   <- sub(paste0(params$fasta_ext, "$"), "", base, fixed = TRUE)
+    gene_name <- str_extract(gene, "(?<=#)[^.]+")
+    if (is.na(gene_name)) gene_name <- gene
+
+    list(
+      gene              = gene,
+      gene_name         = gene_name,
+      filepath          = filepath,
+      n_species         = n_seq,
+      aln_nt_length     = aln_nt,
+      aln_codon_length  = n_codons_total,
+      gap_codon_prop    = if (total_codons > 0) sum(amb_vec[amb_vec == per_seq$total_codons]) / total_codons else NA_real_,
+      amb_codon_prop    = if (total_codons > 0) total_amb / total_codons else NA_real_,
+      gap_only_codons   = gap_only_codons,
+      species_list      = paste(sort(asm_names), collapse = "|"),
+      per_seq           = per_seq
+    )
+  }, error = function(e) {
+    message("Error parsing ", filepath, ": ", conditionMessage(e))
+    NULL
+  })
+}
+```
+
+## Metadata loading
+
+```{r metadata}
+meta_raw <- read.delim(params$metadata_tsv, stringsAsFactors = FALSE,
+                       check.names = FALSE)
+
+# Keep only the columns we need
+meta <- meta_raw %>%
+  select(
+    assembly        = `Assembly name`,
+    species         = `Species`,
+    ncbi_status     = `NCBI assembly status`,
+    scaffold_n50    = `scaffold N50 (bp)`,
+    contig_n50      = `contig N50 (bp)`,
+    intact_orf      = `No. ancestral genes with intact ORF`
+  ) %>%
+  mutate(
+    scaffold_n50 = as.integer(gsub(",", "", scaffold_n50)),
+    contig_n50   = as.integer(gsub(",", "", contig_n50)),
+    intact_orf   = as.integer(gsub(",", "", intact_orf)),
+    status_rank  = case_when(
+      ncbi_status %in% c("Complete Genome", "Chromosome") ~ 0L,
+      ncbi_status == "Scaffold"                           ~ 1L,
+      ncbi_status == "Contig"                             ~ 2L,
+      TRUE                                                ~ 3L
+    )
+  )
+
+cat(sprintf("Metadata loaded: %d assembly records, %d unique species\n",
+            nrow(meta), n_distinct(meta$species)))
+```
+
+## Load alignments
+
+```{r load-files, cache=TRUE, cache.lazy=FALSE}
+cds_files <- list.files(params$dir_cds,
+                        pattern  = paste0("\\", params$fasta_ext, "$"),
+                        full.names = TRUE)
+cat(sprintf("CDS files found: %d\n", length(cds_files)))
+
+cl      <- makeCluster(params$n_cores)
+clusterEvalQ(cl, { library(stringr) })                       # ensure str_extract is resolvable on workers
+clusterExport(cl, c("params", "parse_cds"), envir = environment())
+raw_list <- parLapply(cl, cds_files, parse_cds)
+stopCluster(cl)
+
+valid <- Filter(Negate(is.null), raw_list)
+cat(sprintf("Successfully parsed: %d alignments\n", length(valid)))
+
+# Flat summary data frame (one row per alignment)
+df_aln <- do.call(rbind, lapply(valid, function(x) {
+  data.frame(
+    gene             = x$gene,
+    gene_name        = x$gene_name,
+    filepath         = x$filepath,
+    n_species        = x$n_species,
+    aln_codon_length = x$aln_codon_length,
+    aln_nt_length    = x$aln_nt_length,
+    amb_codon_prop   = x$amb_codon_prop,
+    gap_only_codons  = x$gap_only_codons,
+    stringsAsFactors = FALSE
+  )
+}))
+
+# Long-format per-sequence table
+df_seq <- do.call(rbind, lapply(valid, function(x) {
+  ps <- x$per_seq
+  ps$gene      <- x$gene
+  ps$gene_name <- x$gene_name
+  ps
+}))
+
+cat(sprintf("\nTotal sequences across all alignments: %d\n", nrow(df_seq)))
+cat(sprintf("Unique assembly IDs: %d\n", n_distinct(df_seq$assembly)))
+```
+
+---
+
+# 2. Raw CDS Quality {.tabset}
+
+## Overview table
+
+```{r raw-overview}
+overview <- data.frame(
+  Metric = c(
+    "Alignments",
+    "Total sequences",
+    "Unique assembly IDs",
+    "Median species per alignment",
+    "Median alignment length (codons)",
+    "Median ambiguous codon proportion"
+  ),
+  Value = c(
+    nrow(df_aln),
+    nrow(df_seq),
+    n_distinct(df_seq$assembly),
+    median(df_aln$n_species),
+    median(df_aln$aln_codon_length),
+    round(median(df_aln$amb_codon_prop, na.rm = TRUE), 4)
+  )
+)
+
+kable(overview, format = "html", caption = "Raw CDS summary") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+```
+
+## Species per alignment
+
+```{r raw-species-dist}
+if (nrow(df_aln) == 0) {
+  cat("WARNING: df_aln is empty — no alignments were parsed. Check load-files chunk output and parallel worker logs.\n")
+} else {
+  p1 <- ggplot(df_aln, aes(x = n_species)) +
+    geom_histogram(binwidth = 1, fill = COL_RAW, colour = "white", alpha = 0.85) +
+    scale_y_continuous(labels = comma) +
+    labs(title = "Distribution of species per alignment (raw CDS)",
+         x = "Number of species", y = "Number of alignments")
+
+  p2 <- ggplot(df_aln, aes(x = n_species)) +
+    stat_ecdf(linewidth = 1, colour = COL_RAW) +
+    scale_x_continuous(breaks = pretty_breaks(10)) +
+    labs(title = "ECDF — species per alignment",
+         x = "Number of species", y = "Cumulative proportion")
+
+  print(p1 / p2)
+}
+```
+
+## Alignment length
+
+```{r raw-length}
+p3 <- ggplot(df_aln, aes(x = aln_codon_length)) +
+  geom_density(fill = COL_RAW, alpha = 0.5) +
+  scale_x_log10(labels = comma) +
+  labs(title = "Alignment length distribution (log scale)",
+       x = "Alignment length (codons)", y = "Density")
+
+p4 <- ggplot(df_aln, aes(y = aln_codon_length)) +
+  geom_boxplot(fill = COL_RAW, alpha = 0.7, outlier.alpha = 0.3) +
+  scale_y_log10(labels = comma) +
+  labs(title = "Alignment length boxplot", x = NULL, y = "Alignment length (codons)")
+
+p3 + p4
+```
+
+## Ambiguous codon proportion
+
+An **ambiguous codon** contains at least one `N`, `-`, or `X` character —
+the same definition used by `chisq-test.py`.
+
+```{r raw-amb}
+p5 <- ggplot(df_aln, aes(x = amb_codon_prop)) +
+  geom_density(fill = COL_RAW, alpha = 0.5) +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Ambiguous codon proportion per alignment",
+       x = "Ambiguous codon proportion", y = "Density")
+
+p6 <- ggplot(df_seq, aes(x = amb_prop)) +
+  geom_density(fill = COL_RAW, alpha = 0.5) +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Ambiguous codon proportion per sequence (all genes)",
+       x = "Ambiguous codon proportion", y = "Density")
+
+p5 / p6
+```
+
+## Per-sequence ambiguity vs alignment mean
+
+```{r raw-seq-vs-mean}
+# Merge per-sequence with alignment-level mean for comparison
+df_seq_aug <- df_seq %>%
+  group_by(gene) %>%
+  mutate(aln_mean_amb = mean(amb_prop, na.rm = TRUE),
+         delta_amb    = amb_prop - aln_mean_amb) %>%
+  ungroup()
+
+ggplot(df_seq_aug, aes(x = aln_mean_amb, y = amb_prop)) +
+  geom_point(alpha = 0.08, size = 0.5, colour = COL_RAW) +
+  geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
+  scale_x_continuous(labels = percent) +
+  scale_y_continuous(labels = percent) +
+  labs(title = "Per-sequence ambiguity vs. alignment mean ambiguity",
+       subtitle = "Points above the red line have MORE ambiguity than their alignment mean",
+       x = "Alignment mean ambiguous codon prop.",
+       y = "Sequence ambiguous codon prop.")
+```
+
+## Assembly coverage
+
+```{r raw-coverage}
+# How many alignments does each assembly appear in?
+asm_cov <- df_seq %>%
+  count(assembly, name = "n_alignments") %>%
+  left_join(meta %>% select(assembly, species, ncbi_status), by = "assembly") %>%
+  mutate(
+    pct_coverage  = n_alignments / nrow(df_aln),
+    species_label = coalesce(species, assembly),
+    ncbi_status   = coalesce(ncbi_status, "Zoonomia")   # assemblies absent from NCBI metadata
+  ) %>%
+  arrange(desc(n_alignments))
+
+top_asm <- head(asm_cov, 40)
+
+# Build a palette that always includes "Zoonomia" regardless of Set2 ordering
+status_levels <- c("Chromosome", "Complete Genome", "Scaffold", "Contig", "Zoonomia")
+status_colours <- setNames(
+  RColorBrewer::brewer.pal(max(length(status_levels), 3), "Set2")[seq_along(status_levels)],
+  status_levels
+)
+
+ggplot(top_asm, aes(x = n_alignments,
+                    y = reorder(assembly, n_alignments),
+                    fill = ncbi_status)) +
+  geom_col(alpha = 0.85) +
+  scale_fill_manual(values = status_colours, name = "Assembly status",
+                    breaks = status_levels) +
+  scale_x_continuous(labels = comma) +
+  labs(title = "Top 40 assemblies by number of alignments covered",
+       x = "Number of alignments", y = "Assembly") +
+  theme(axis.text.y = element_text(size = 7))
+```
+
+---
+
+# 3. Chi-square Test Simulation {.tabset}
+
+The chi-square test in `chisq-test.py` performs a **one-sided, leave-one-out**
+test for each sequence in an alignment:
+
+1. Count well-aligned and ambiguous codons per sequence.
+2. Compare the focal sequence against the **rest** of the alignment (2×2
+   contingency table).
+3. Only sequences with **more** ambiguity than the background are tested;
+   sequences already below the background are assigned p = 1 and kept.
+4. Sequences with p < `r params$chi2_threshold` are removed.
+
+## Chi2 simulation function
+
+```{r chi2-function}
+#' Simulate the leave-one-out chi2 test for one alignment's per_seq data frame
+simulate_chi2 <- function(per_seq_df, threshold = params$chi2_threshold) {
+  df    <- per_seq_df
+  tw    <- sum(df$well_codons)
+  ta    <- sum(df$amb_codons)
+
+  p_vals <- vapply(seq_len(nrow(df)), function(i) {
+    w_i    <- df$well_codons[i]
+    a_i    <- df$amb_codons[i]
+    n_i    <- w_i + a_i
+    w_rest <- tw - w_i
+    a_rest <- ta - a_i
+    n_rest <- w_rest + a_rest
+
+    p_i    <- if (n_i    > 0) a_i    / n_i    else NA_real_
+    p_rest <- if (n_rest > 0) a_rest / n_rest else NA_real_
+
+    # One-sided: only flag sequences with MORE ambiguity than background
+    if (is.na(p_rest) || is.na(p_i) || p_i <= p_rest) return(1.0)
+
+    tbl <- matrix(c(w_i, a_i, w_rest, a_rest), nrow = 2L)
+    tryCatch(chisq.test(tbl, correct = FALSE)$p.value, error = function(e) NA_real_)
+  }, numeric(1L))
+
+  df$p_value <- p_vals
+  df$flagged <- !is.na(p_vals) & p_vals < threshold
+  df
+}
+```
+
+## Run simulation
+
+```{r chi2-run, cache=TRUE, cache.lazy=FALSE}
+chi2_results <- lapply(valid, function(x) {
+  res      <- simulate_chi2(x$per_seq)
+  res$gene <- x$gene
+  res$gene_name <- x$gene_name
+  res
+})
+
+df_chi2 <- do.call(rbind, chi2_results)
+
+# Alignment-level summary after chi2
+df_chi2_aln <- df_chi2 %>%
+  group_by(gene, gene_name) %>%
+  summarise(
+    n_raw         = n(),
+    n_removed     = sum(flagged, na.rm = TRUE),
+    n_kept_chi2   = n_raw - n_removed,
+    pct_removed   = n_removed / n_raw,
+    .groups = "drop"
+  )
+
+cat(sprintf("Alignments with ≥1 sequence removed by chi2 : %d / %d\n",
+            sum(df_chi2_aln$n_removed > 0), nrow(df_chi2_aln)))
+cat(sprintf("Total sequences removed by chi2              : %d / %d (%.1f%%)\n",
+            sum(df_chi2_aln$n_removed),
+            sum(df_chi2_aln$n_raw),
+            100 * sum(df_chi2_aln$n_removed) / sum(df_chi2_aln$n_raw)))
+```
+
+## Removal rates per alignment
+
+```{r chi2-removal-dist}
+chi2_removed <- df_chi2_aln %>% filter(n_removed > 0)
+
+cat(sprintf("Alignments with ≥1 sequence removed: %d / %d (%.1f%%)\n",
+            nrow(chi2_removed), nrow(df_chi2_aln),
+            100 * nrow(chi2_removed) / max(nrow(df_chi2_aln), 1)))
+
+if (nrow(chi2_removed) == 0) {
+  cat("No sequences removed by chi2 — all alignments passed the threshold.\n")
+} else {
+  p7 <- ggplot(chi2_removed, aes(x = n_removed)) +
+    geom_histogram(binwidth = 1, fill = COL_CHI2, colour = "white", alpha = 0.85) +
+    scale_y_continuous(labels = comma) +
+    labs(title = sprintf("Chi2: sequences removed per alignment (n=%d alignments affected)",
+                         nrow(chi2_removed)),
+         x = "Number of sequences removed", y = "Number of alignments")
+
+  p8 <- ggplot(chi2_removed, aes(x = pct_removed)) +
+    geom_histogram(bins = 30, fill = COL_CHI2, colour = "white", alpha = 0.85) +
+    scale_x_continuous(labels = percent) +
+    scale_y_continuous(labels = comma) +
+    labs(title = "Chi2: proportion of sequences removed",
+         x = "Proportion removed", y = "Number of alignments")
+
+  print(p7 + p8)
+}
+```
+
+## Species before vs. after chi2
+
+```{r chi2-before-after}
+comp_chi2 <- data.frame(
+  Stage  = c("Raw", "After chi2"),
+  Median = c(median(df_chi2_aln$n_raw), median(df_chi2_aln$n_kept_chi2)),
+  Mean   = c(mean(df_chi2_aln$n_raw),   mean(df_chi2_aln$n_kept_chi2))
+)
+
+kable(comp_chi2, format = "html", digits = 2,
+      caption = "Species count before and after chi2 filter") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
+ggplot(df_chi2_aln, aes(x = n_raw, y = n_kept_chi2)) +
+  geom_point(alpha = 0.35, size = 1, colour = COL_CHI2) +
+  geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
+  labs(title = "Species count: raw vs. after chi2 filter",
+       subtitle = "Points below the diagonal lost ≥1 sequence",
+       x = "Raw species count", y = "Species after chi2")
+```
+
+## Which assemblies are most often flagged?
+
+```{r chi2-flagged-assemblies}
+flagged_asm <- df_chi2 %>%
+  filter(flagged) %>%
+  count(assembly, name = "n_flagged") %>%
+  left_join(meta %>% select(assembly, species, ncbi_status), by = "assembly") %>%
+  left_join(asm_cov %>% select(assembly, n_alignments), by = "assembly") %>%
+  mutate(
+    flag_rate = n_flagged / n_alignments,
+    label     = coalesce(species, assembly)
+  ) %>%
+  arrange(desc(n_flagged))
+
+if (nrow(flagged_asm) > 0) {
+  head(flagged_asm, 30) %>%
+    select(assembly, species, ncbi_status, n_alignments, n_flagged, flag_rate) %>%
+    mutate(flag_rate = percent(flag_rate, accuracy = 0.1)) %>%
+    datatable(
+      caption = "Assemblies most often flagged by chi2 (top 30)",
+      filter  = "top",
+      options = list(pageLength = 15, scrollX = TRUE)
+    )
+} else {
+  cat("No sequences were flagged by the chi2 test.\n")
+}
+```
+
+## Flagged sequence ambiguity profiles
+
+```{r chi2-ambiguity-flagged}
+df_chi2 %>%
+  mutate(status = if_else(flagged, "Flagged (removed)", "Kept")) %>%
+  ggplot(aes(x = amb_prop, fill = status)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("Flagged (removed)" = COL_CHI2,
+                               "Kept"              = COL_RAW),
+                    name = NULL) +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Ambiguous codon proportion: flagged vs. kept sequences",
+       x = "Ambiguous codon proportion (per sequence)", y = "Density")
+```
+
+---
+
+# 4. Deduplication Simulation {.tabset}
+
+Deduplication groups sequences by **species** (via the assembly metadata) and
+keeps the single best assembly per species using the priority order:
+NCBI status → scaffold N50 → intact ORF count → contig N50 → non-gap
+alignment length.  Sequences not found in the metadata are kept as-is.
+
+## Simulate dedup
+
+```{r dedup-simulate, cache=TRUE, cache.lazy=FALSE}
+# Quality sort key (lower = better, matching dedup_by_assembly_quality.py)
+status_rank <- function(status) {
+  case_when(
+    status %in% c("Complete Genome", "Chromosome") ~ 0L,
+    status == "Scaffold"                           ~ 1L,
+    status == "Contig"                             ~ 2L,
+    TRUE                                           ~ 3L
+  )
+}
+
+# Join per-sequence table with metadata
+df_seq_meta <- df_seq %>%
+  left_join(meta, by = "assembly")
+
+# Assemblies not found in metadata
+no_meta <- df_seq_meta %>%
+  filter(is.na(species)) %>%
+  distinct(assembly) %>%
+  pull(assembly)
+
+if (length(no_meta) > 0) {
+  cat(sprintf("WARNING: %d unique assembly IDs not found in metadata — kept without dedup\n",
+              length(no_meta)))
+  cat(paste(" ", no_meta, collapse = "\n"), "\n")
+} else {
+  cat("All assembly IDs matched to metadata.\n")
+}
+
+# Simulate dedup: for each gene × species group, identify the best assembly
+dedup_result <- df_seq_meta %>%
+  filter(!is.na(species)) %>%
+  group_by(gene, species) %>%
+  arrange(
+    status_rank(ncbi_status),
+    desc(coalesce(scaffold_n50, 0L)),
+    desc(coalesce(intact_orf,   0L)),
+    desc(coalesce(contig_n50,   0L)),
+    desc(well_codons)          # proxy for non-gap alignment length
+  ) %>%
+  mutate(
+    rank_in_species = row_number(),
+    kept_by_dedup   = rank_in_species == 1L
+  ) %>%
+  ungroup()
+
+# Alignment-level summary after dedup
+df_dedup_aln <- dedup_result %>%
+  group_by(gene) %>%
+  summarise(
+    n_with_meta      = n(),
+    n_removed_dedup  = sum(!kept_by_dedup),
+    n_kept_dedup     = sum(kept_by_dedup),
+    n_no_meta        = sum(is.na(species[match(assembly, df_seq_meta$assembly[is.na(df_seq_meta$species)])])),
+    .groups = "drop"
+  )
+
+# Add no-meta sequences back
+n_no_meta_per_gene <- df_seq_meta %>%
+  filter(is.na(species)) %>%
+  count(gene, name = "n_no_meta_seq")
+
+df_dedup_aln <- df_dedup_aln %>%
+  left_join(n_no_meta_per_gene, by = "gene") %>%
+  mutate(
+    n_no_meta_seq    = coalesce(n_no_meta_seq, 0L),
+    n_kept_dedup_tot = n_kept_dedup + n_no_meta_seq
+  )
+
+cat(sprintf("Alignments with ≥1 sequence removed by dedup : %d / %d\n",
+            sum(df_dedup_aln$n_removed_dedup > 0), nrow(df_dedup_aln)))
+cat(sprintf("Total sequences removed by dedup              : %d / %d (%.1f%%)\n",
+            sum(df_dedup_aln$n_removed_dedup),
+            sum(df_dedup_aln$n_with_meta),
+            100 * sum(df_dedup_aln$n_removed_dedup) / max(sum(df_dedup_aln$n_with_meta), 1)))
+```
+
+## Duplicate assemblies per species
+
+```{r dedup-dup-species}
+dup_species_summary <- dedup_result %>%
+  group_by(gene, species) %>%
+  summarise(n_assemblies = n(), .groups = "drop") %>%
+  filter(n_assemblies > 1) %>%
+  count(species, n_assemblies, name = "n_genes") %>%
+  arrange(desc(n_genes))
+
+if (nrow(dup_species_summary) > 0) {
+  ggplot(dup_species_summary, aes(x = n_genes,
+                                   y = reorder(species, n_genes),
+                                   fill = factor(n_assemblies))) +
+    geom_col(alpha = 0.85) +
+    scale_fill_brewer(palette = "Set2", name = "# assemblies") +
+    scale_x_continuous(labels = comma) +
+    labs(title = "Species with multiple assemblies: genes affected",
+         x = "Number of alignments with duplicate assemblies", y = "Species")
+} else {
+  cat("No species have multiple assemblies in these alignments.\n")
+}
+```
+
+## Assemblies discarded by dedup
+
+```{r dedup-discarded}
+discarded_asm <- dedup_result %>%
+  filter(!kept_by_dedup) %>%
+  count(assembly, species, ncbi_status, name = "n_discarded") %>%
+  arrange(desc(n_discarded))
+
+if (nrow(discarded_asm) > 0) {
+  datatable(
+    discarded_asm,
+    caption = "Assemblies discarded by dedup (ranked by frequency)",
+    filter  = "top",
+    options = list(pageLength = 15, scrollX = TRUE)
+  )
+} else {
+  cat("No assemblies were discarded by dedup.\n")
+}
+```
+
+## Species count: raw vs. after dedup
+
+```{r dedup-before-after}
+df_raw_per_gene <- df_aln %>% select(gene, n_raw = n_species)
+
+comp_dedup <- df_raw_per_gene %>%
+  left_join(df_dedup_aln %>% select(gene, n_kept_dedup_tot), by = "gene") %>%
+  mutate(n_kept_dedup_tot = coalesce(n_kept_dedup_tot, n_raw))
+
+ggplot(comp_dedup, aes(x = n_raw, y = n_kept_dedup_tot)) +
+  geom_point(alpha = 0.35, size = 1, colour = COL_DEDUP) +
+  geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
+  labs(title = "Species count: raw vs. after deduplication",
+       subtitle = "Points below the diagonal lost ≥1 duplicate assembly",
+       x = "Raw species count", y = "Species after dedup")
+```
+
+---
+
+# 5. Combined Pipeline Impact {.tabset}
+
+The planned processing order is: **raw → dedup → chi2** (dedup first removes
+redundant assemblies, then chi2 removes high-ambiguity sequences). Here we
+show the **cumulative** effect of both steps and flag alignments that may
+become too sparse.
+
+## Combined simulation
+
+```{r combined-sim}
+# Apply chi2 flagging only to sequences that survive dedup
+df_chi2_post_dedup <- dedup_result %>%
+  filter(kept_by_dedup) %>%
+  bind_rows(
+    df_seq_meta %>% filter(is.na(species))   # no-meta: kept by dedup
+  ) %>%
+  left_join(
+    df_chi2 %>% select(gene, assembly, p_value, flagged),
+    by = c("gene", "assembly")
+  ) %>%
+  mutate(flagged = coalesce(flagged, FALSE))
+
+df_combined_aln <- df_chi2_post_dedup %>%
+  group_by(gene) %>%
+  summarise(
+    n_after_dedup  = n(),
+    n_removed_chi2 = sum(flagged, na.rm = TRUE),
+    n_final        = n_after_dedup - n_removed_chi2,
+    .groups = "drop"
+  ) %>%
+  left_join(df_raw_per_gene, by = "gene") %>%
+  mutate(
+    total_removed  = n_raw - n_final,
+    pct_retained   = n_final / n_raw,
+    below_min      = n_final < params$min_species
+  )
+
+cat(sprintf("Alignments below %d species after both steps: %d / %d\n",
+            params$min_species,
+            sum(df_combined_aln$below_min),
+            nrow(df_combined_aln)))
+```
+
+## Funnel: sequences through the pipeline
+
+```{r combined-funnel}
+funnel <- data.frame(
+  Stage   = factor(c("Raw", "After dedup", "After dedup + chi2"),
+                   levels = c("Raw", "After dedup", "After dedup + chi2")),
+  Total   = c(
+    sum(df_combined_aln$n_raw),
+    sum(df_combined_aln$n_after_dedup),
+    sum(df_combined_aln$n_final)
+  )
+)
+
+ggplot(funnel, aes(x = Stage, y = Total, fill = Stage)) +
+  geom_col(width = 0.5, alpha = 0.85, show.legend = FALSE) +
+  geom_text(aes(label = comma(Total)), vjust = -0.4, size = 4.5) +
+  scale_fill_manual(values = c(COL_RAW, COL_DEDUP, COL_FINAL)) +
+  scale_y_continuous(labels = comma, expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Total sequences through the processing pipeline",
+       x = NULL, y = "Total sequences across all alignments")
+```
+
+## Species distribution across stages
+
+```{r combined-stages-dist}
+stage_long <- df_combined_aln %>%
+  select(gene, n_raw, n_after_dedup, n_final) %>%
+  pivot_longer(-gene, names_to = "stage", values_to = "n_species") %>%
+  mutate(stage = factor(stage,
+                        levels = c("n_raw", "n_after_dedup", "n_final"),
+                        labels = c("Raw", "After dedup", "After dedup + chi2")))
+
+ggplot(stage_long, aes(x = stage, y = n_species, fill = stage)) +
+  geom_violin(alpha = 0.6, draw_quantiles = c(0.25, 0.5, 0.75)) +
+  geom_jitter(width = 0.08, alpha = 0.05, size = 0.4) +
+  scale_fill_manual(values = c(COL_RAW, COL_DEDUP, COL_FINAL), guide = "none") +
+  labs(title = "Distribution of species per alignment across pipeline stages",
+       x = NULL, y = "Number of species")
+```
+
+## Gene-level impact table
+
+```{r combined-table}
+df_combined_aln %>%
+  left_join(df_aln %>% select(gene, gene_name, aln_codon_length, amb_codon_prop),
+            by = "gene") %>%
+  arrange(n_final) %>%
+  select(gene_name, n_raw, n_after_dedup, n_removed_chi2, n_final,
+         pct_retained, below_min, aln_codon_length, amb_codon_prop) %>%
+  mutate(
+    pct_retained   = percent(pct_retained, accuracy = 0.1),
+    amb_codon_prop = round(amb_codon_prop, 4)
+  ) %>%
+  datatable(
+    caption = paste0("Per-gene pipeline impact (flagged if < ",
+                     params$min_species, " species after both filters)"),
+    filter  = "top",
+    options = list(pageLength = 20, scrollX = TRUE),
+    rownames = FALSE
+  ) %>%
+  formatStyle(
+    "below_min",
+    backgroundColor = styleEqual(TRUE, "#FFCDD2")
+  )
+```
+
+## Genes at risk
+
+```{r combined-at-risk}
+at_risk <- df_combined_aln %>%
+  filter(below_min) %>%
+  left_join(df_aln %>% select(gene, gene_name, aln_codon_length, amb_codon_prop),
+            by = "gene") %>%
+  arrange(n_final) %>%
+  select(gene_name, n_raw, n_after_dedup, n_removed_chi2, n_final,
+         aln_codon_length, amb_codon_prop)
+
+if (nrow(at_risk) > 0) {
+  kable(at_risk, format = "html", digits = 4,
+        caption = paste0("Genes with fewer than ", params$min_species,
+                         " species after both filters")) %>%
+    kable_styling(bootstrap_options = c("striped", "hover", "condensed"))
+} else {
+  cat(sprintf("No alignments drop below %d species after both steps.\n",
+              params$min_species))
+}
+```
+
+## Scatter: total removed vs. raw ambiguity
+
+```{r combined-scatter}
+df_combined_aln %>%
+  left_join(df_aln %>% select(gene, amb_codon_prop), by = "gene") %>%
+  mutate(step_driver = case_when(
+    n_raw == n_after_dedup & n_after_dedup == n_final ~ "No change",
+    n_raw >  n_after_dedup & n_after_dedup == n_final ~ "Dedup only",
+    n_raw == n_after_dedup & n_after_dedup >  n_final ~ "Chi2 only",
+    TRUE                                              ~ "Both"
+  )) %>%
+  ggplot(aes(x = amb_codon_prop, y = total_removed, colour = step_driver)) +
+  geom_point(alpha = 0.4, size = 1.2) +
+  scale_colour_manual(values = c(
+    "No change"  = "grey70",
+    "Dedup only" = COL_DEDUP,
+    "Chi2 only"  = COL_CHI2,
+    "Both"       = COL_FINAL
+  ), name = "Removal driver") +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Total sequences removed vs. alignment ambiguity",
+       x = "Alignment-level ambiguous codon proportion (raw)",
+       y = "Total sequences removed (dedup + chi2)")
+```
+
+---
+
+# 6. Session Info
+
+```{r session}
+sessionInfo()
+```

@@ -1,0 +1,1078 @@
+---
+title: "Primate CDS Comparison: Kuderna/Alejandro (pre-filtered) vs TOGA/Mammals (raw → filtered)"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-float: true
+    embed-resources: false
+    code-fold: true
+    theme: flatly
+  typst:
+    toc: true
+jupyter: python3
+
+# (Parameters are defined directly in the setup cell below)
+---
+
+```{=html}
+<style>
+.cell-output-display { margin-top: 2.2em; }
+h2, h3, h4 { margin-top: 1.8em; margin-bottom: 1.1em; }
+.nav-tabs   { margin-bottom: 1.4em; }
+</style>
+```
+
+```{python}
+#| label: setup
+#| include: false
+import os, re, sys, importlib.util, warnings, pickle
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from joblib import Parallel, delayed
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from itables import show
+import itables.options as opt
+
+warnings.filterwarnings("ignore")
+opt.maxBytes = 0
+
+# ── Parameters (edit here to customise) ──────────────────────────────────────
+DIR_PRI       = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Primates_cds"
+PRI_EXT       = ".fa"
+DIR_TOGA      = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Mammals_cds"
+TOGA_EXT      = ".fa"
+METADATA_TSV  = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/taxa_info/assemblies_and_species_mammals_merged.tsv"
+TAXID_FILE    = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/taxa_info/taxid_species_family_primates.tsv"
+SCRIPTS_LOCAL = "local"
+CHI2_THRESH   = 0.05
+MIN_SPECIES   = 4
+N_JOBS        = 8
+CACHE_DIR    = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/reports/tmp/primate_comparison/toga_alejandro"
+if CACHE_DIR:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+
+T10      = px.colors.qualitative.T10
+COL_PRI  = T10[0]   # blue  → primates-specific
+COL_TOGA = T10[1]   # orange → TOGA/mammals
+
+# ── Load chisq module ─────────────────────────────────────────────────────────
+_chisq_path = os.path.join(SCRIPTS_LOCAL, "chisq-test.py")
+_spec = importlib.util.spec_from_file_location("chisq_test", _chisq_path)
+_chisq_mod  = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_chisq_mod)
+
+def simulate_chi2_gene(per_seq_df: pd.DataFrame, idx_col: str, threshold: float) -> pd.DataFrame:
+    df_in = (per_seq_df
+             .set_index(idx_col)[["well_codons", "amb_codons"]]
+             .rename(columns={"well_codons": "well_aligned", "amb_codons": "ambiguous"}))
+    chi2_out = _chisq_mod.chi2test(df_in)
+    result = per_seq_df.copy()
+    result["p_value"] = chi2_out["p-value"].values
+    result["flagged"] = result["p_value"] < threshold
+    return result
+
+# ── Cache helpers ─────────────────────────────────────────────────────────────
+def cache_load(name):
+    if not CACHE_DIR:
+        return None
+    p = os.path.join(CACHE_DIR, f"{name}.pkl")
+    if not os.path.exists(p):
+        return None
+    obj = pickle.load(open(p, "rb"))
+    if obj is not None and (not hasattr(obj, "__len__") or len(obj) > 0):
+        return obj
+    return None
+
+def cache_save(name, obj):
+    if CACHE_DIR:
+        pickle.dump(obj, open(os.path.join(CACHE_DIR, f"{name}.pkl"), "wb"))
+
+# ── PDF / HTML rendering helpers ──────────────────────────────────────────────
+IS_PDF = os.environ.get("RENDER_FORMAT", "html") == "pdf"
+
+def show_fig(fig, height=None):
+    if fig.layout.annotations:
+        t = fig.layout.margin.t if fig.layout.margin.t else 50
+        fig.update_layout(margin_t=max(t, 90))
+    if IS_PDF:
+        from IPython.display import Image, display
+        display(Image(fig.to_image(format="png", width=1400,
+                                   height=height or 600, scale=2)))
+    else:
+        fig.show()
+
+def show_table(df, caption="", **kwargs):
+    if IS_PDF:
+        from IPython.display import Markdown, display
+        hdr = f"**{caption}**\n\n" if caption else ""
+        try:
+            display(Markdown(hdr + df.to_markdown(index=False)))
+        except Exception:
+            display(Markdown(hdr + df.to_string()))
+    else:
+        from itables import show as _show
+        _show(df, caption=caption, **kwargs)
+```
+
+# 1. Data Loading
+
+## Parsers
+
+```{python}
+#| label: parsers
+_AMBIG = np.array([ord("N"), ord("-"), ord("X")], dtype=np.uint8)
+
+def _codon_stats(seq: str) -> tuple[int, int]:
+    """Return (well_codons, amb_codons) for a nucleotide sequence string."""
+    seq_bytes = np.frombuffer(seq.upper().encode(), dtype=np.uint8)
+    n_full = (len(seq_bytes) // 3) * 3
+    if n_full == 0:
+        return 0, 0
+    arr     = seq_bytes[:n_full].reshape(-1, 3)
+    is_amb  = np.isin(arr, _AMBIG).any(axis=1)
+    return int((~is_amb).sum()), int(is_amb.sum())
+
+def _read_fasta(filepath: str) -> list[tuple[str, str]]:
+    """Return list of (header_first_token, sequence) from a FASTA file."""
+    with open(filepath) as fh:
+        lines = fh.readlines()
+    hdr_idx = [i for i, l in enumerate(lines) if l.startswith(">")]
+    records = []
+    for k, hi in enumerate(hdr_idx):
+        name  = lines[hi].lstrip(">").strip().split()[0]
+        start = hi + 1
+        end   = hdr_idx[k + 1] if k + 1 < len(hdr_idx) else len(lines)
+        seq   = "".join(l.strip() for l in lines[start:end])
+        records.append((name, seq))
+    return records
+
+def parse_primates_cds(filepath: str, ext: str) -> dict | None:
+    """GeneName.Species.fa — headers are >Species_name."""
+    try:
+        records = _read_fasta(filepath)
+        if not records:
+            return None
+        fname     = os.path.basename(filepath)
+        stem      = fname[:-len(ext)] if fname.endswith(ext) else fname
+        gene_name = stem.split(".")[0]
+        aln_len   = len(records[0][1])
+        per_seq   = []
+        for species, seq in records:
+            well, amb = _codon_stats(seq)
+            total     = well + amb
+            per_seq.append(dict(
+                gene=gene_name, species=species,
+                well_codons=well, amb_codons=amb, total_codons=total,
+                amb_prop=amb / total if total > 0 else float("nan"),
+                aln_length=aln_len,
+            ))
+        return dict(gene=gene_name, filepath=filepath,
+                    n_species=len(records), aln_length=aln_len,
+                    per_seq=per_seq)
+    except Exception:
+        return None
+
+def parse_toga_cds(filepath: str, ext: str) -> dict | None:
+    """ENST#Gene.codonified.fa — headers are >AssemblyName."""
+    try:
+        records = _read_fasta(filepath)
+        if not records:
+            return None
+        fname     = os.path.basename(filepath)
+        stem      = fname[:-len(ext)] if fname.endswith(ext) else fname
+        m         = re.search(r"#([^.]+)", stem)
+        gene_name = m.group(1) if m else stem.split(".")[0]
+        aln_len   = len(records[0][1])
+        per_seq   = []
+        for assembly, seq in records:
+            well, amb = _codon_stats(seq)
+            total     = well + amb
+            per_seq.append(dict(
+                gene=gene_name, assembly=assembly,
+                well_codons=well, amb_codons=amb, total_codons=total,
+                amb_prop=amb / total if total > 0 else float("nan"),
+                aln_length=aln_len,
+            ))
+        return dict(gene=gene_name, filepath=filepath,
+                    n_sequences=len(records), aln_length=aln_len,
+                    per_seq=per_seq)
+    except Exception:
+        return None
+```
+
+## Load primates CDS
+
+```{python}
+#| label: load-primates
+_cp = cache_load("pri_parsed")
+if _cp is not None:
+    pri_parsed = _cp
+    print(f"Primates: {len(pri_parsed)} alignments loaded from cache.")
+else:
+    pri_files = sorted(Path(DIR_PRI).glob(f"*{PRI_EXT}"))
+    print(f"Primate CDS files: {len(pri_files)}")
+    pri_parsed = Parallel(n_jobs=N_JOBS, backend="loky")(
+        delayed(parse_primates_cds)(str(f), PRI_EXT) for f in pri_files)
+    pri_parsed = [r for r in pri_parsed if r is not None]
+    cache_save("pri_parsed", pri_parsed)
+    print(f"Parsed: {len(pri_parsed)}")
+
+df_pri_gene = pd.DataFrame([{k: v for k, v in r.items() if k != "per_seq"}
+                              for r in pri_parsed])
+df_pri_seq  = pd.DataFrame([row for r in pri_parsed for row in r["per_seq"]])
+```
+
+## Load TOGA/Mammals CDS + map assemblies to species
+
+```{python}
+#| label: load-toga
+_ct = cache_load("toga_parsed")
+if _ct is not None:
+    toga_parsed = _ct
+    print(f"TOGA: {len(toga_parsed)} alignments loaded from cache.")
+else:
+    toga_files = sorted(Path(DIR_TOGA).glob(f"*{TOGA_EXT}"))
+    print(f"TOGA CDS files: {len(toga_files)}")
+    toga_parsed = Parallel(n_jobs=N_JOBS, backend="loky")(
+        delayed(parse_toga_cds)(str(f), TOGA_EXT) for f in toga_files)
+    toga_parsed = [r for r in toga_parsed if r is not None]
+    cache_save("toga_parsed", toga_parsed)
+    print(f"Parsed: {len(toga_parsed)}")
+
+df_toga_gene = pd.DataFrame([{k: v for k, v in r.items() if k != "per_seq"}
+                               for r in toga_parsed])
+df_toga_seq  = pd.DataFrame([row for r in toga_parsed for row in r["per_seq"]])
+```
+
+## Load metadata & extract primate species from TOGA
+
+```{python}
+#| label: metadata
+for _cand in [METADATA_TSV,
+              os.path.join("..", "taxa_info", "assemblies_and_species_mammals_merged.tsv"),
+              os.path.join("taxa_info", "assemblies_and_species_mammals_merged.tsv")]:
+    if os.path.exists(_cand):
+        METADATA_TSV = _cand
+        break
+
+meta = pd.read_csv(METADATA_TSV, sep="\t", dtype=str)
+meta.columns = [c.strip() for c in meta.columns]
+
+# Assembly name column (first token of Directory Name) and species column
+meta["assembly_id"] = meta["Directory Name"].str.split("__").str[-2]  # e.g. HLaccCoo1
+# Also keep the Species column for display
+meta["species_clean"] = meta["Species"].str.replace(" ", "_")
+
+# Primate filter: "Primates" in Taxonomic Lineage
+pri_meta = meta[meta["Taxonomic Lineage"].str.contains("Primates", na=False)].copy()
+pri_assemblies = set(pri_meta["assembly_id"].dropna())
+
+print(f"Total assemblies in metadata : {len(meta)}")
+print(f"Primate assemblies           : {len(pri_meta)}")
+print(f"Unique primate assembly IDs  : {len(pri_assemblies)}")
+
+# Map assembly → species for TOGA sequences
+assm2species = dict(zip(meta["assembly_id"], meta["species_clean"]))
+df_toga_seq["species"] = df_toga_seq["assembly"].map(assm2species)
+
+# Flag TOGA sequences that belong to primates
+df_toga_seq["is_primate"] = df_toga_seq["assembly"].isin(pri_assemblies)
+df_toga_pri = df_toga_seq[df_toga_seq["is_primate"]].copy()
+
+print(f"\nTOGA sequences total         : {len(df_toga_seq)}")
+print(f"TOGA sequences (primates)    : {len(df_toga_pri)}")
+print(f"TOGA primate species         : {df_toga_pri['species'].nunique()}")
+```
+
+## Load taxonomy
+
+```{python}
+#| label: load-taxid
+for _cand in [TAXID_FILE,
+              os.path.join("..", "taxa_info", "taxid_species_family_primates.tsv"),
+              os.path.join("taxa_info",       "taxid_species_family_primates.tsv")]:
+    if os.path.exists(_cand):
+        TAXID_FILE = _cand
+        break
+
+tax = pd.read_csv(TAXID_FILE, sep="\t", dtype=str)
+name2taxid = {row["species"].strip(): row["tax_id"]
+              for _, row in tax.iterrows() if row["species"].strip()}
+taxid2info = {row["tax_id"]: {"canonical": row["species"], "family": row["family"]}
+              for _, row in tax[tax["name_class"] == "scientific name"].iterrows()}
+
+def map_species(name: str) -> dict:
+    name = name.strip()
+    tid  = name2taxid.get(name)
+    if tid is None:
+        alt = name.replace("_", " ") if "_" in name else name.replace(" ", "_")
+        tid = name2taxid.get(alt)
+    if tid is None:
+        return {"tax_id": None, "canonical": name, "family": "Unknown"}
+    info = taxid2info.get(tid, {"canonical": name, "family": "Unknown"})
+    return {"tax_id": tid, **info}
+```
+
+---
+
+# 2. Dataset Overview
+
+> **Key asymmetry:** The **Kuderna/Alejandro** primate-specific alignments are
+> **already filtered** (quality-controlled upstream of this pipeline) and are
+> treated here as the reference ground truth.
+> The **TOGA/Mammals** alignments are **raw**: they include all assemblies and
+> require deduplication (best assembly per species per gene) followed by the
+> chi-square ambiguity filter before a fair comparison can be made.
+> This report therefore presents two comparisons:
+> 1. **Both raw** — establishes baseline differences in coverage and quality.
+> 2. **Kuderna (pre-filtered) vs TOGA (dedup → chi2)** — the fair apples-to-apples comparison.
+
+```{python}
+#| label: overview
+pri_genes  = set(df_pri_gene["gene"].unique())
+toga_genes = set(df_toga_gene["gene"].unique())
+
+n_shared    = len(pri_genes & toga_genes)
+n_only_pri  = len(pri_genes - toga_genes)
+n_only_toga = len(toga_genes - pri_genes)
+
+overview = pd.DataFrame({
+    "Metric": [
+        "Genes in Primates-specific set",
+        "Genes in TOGA/Mammals set",
+        "Genes in both",
+        "Only in Primates-specific",
+        "Only in TOGA/Mammals",
+        "Primate species in Primates-specific set",
+        "Primate assemblies in TOGA/Mammals set",
+    ],
+    "Value": [
+        len(pri_genes),
+        len(toga_genes),
+        n_shared,
+        n_only_pri,
+        n_only_toga,
+        df_pri_seq["species"].nunique(),
+        df_toga_pri["assembly"].nunique(),
+    ]
+})
+show_table(overview, paging=False, searching=False, caption="Dataset overview")
+```
+
+```{python}
+#| label: overview-bar
+bar_df = pd.DataFrame({
+    "Category": ["Shared", "Only Primates-specific", "Only TOGA/Mammals"],
+    "Count":    [n_shared, n_only_pri, n_only_toga],
+    "Color":    [T10[2], COL_PRI, COL_TOGA],
+})
+fig = px.bar(bar_df, x="Category", y="Count", color="Category",
+             color_discrete_sequence=[T10[2], COL_PRI, COL_TOGA],
+             text="Count", title="Gene set overlap")
+fig.update_traces(textposition="outside")
+fig.update_layout(showlegend=False, xaxis_title=None)
+show_fig(fig)
+```
+
+---
+
+# 3. Species / Assembly Representation {.tabset}
+
+## Primate species count per gene
+
+```{python}
+#| label: species-per-gene
+pri_sp_count  = df_pri_seq.groupby("gene")["species"].nunique().rename("n_species")
+toga_sp_count = df_toga_pri.groupby("gene")["assembly"].nunique().rename("n_species")
+
+both = pd.DataFrame({
+    "Primates-specific": pri_sp_count,
+    "TOGA (primates)":   toga_sp_count,
+}).reset_index().melt(id_vars="gene", var_name="dataset", value_name="n_species")
+both = both.dropna(subset=["n_species"])
+
+fig = px.violin(
+    both, x="dataset", y="n_species",
+    color="dataset",
+    color_discrete_map={"Primates-specific": COL_PRI, "TOGA (primates)": COL_TOGA},
+    box=True, points=False,
+    title="Number of primate species/assemblies per gene",
+    labels={"dataset": "", "n_species": "Count"},
+)
+show_fig(fig)
+```
+
+## ECDF — primate species per gene
+
+```{python}
+#| label: species-ecdf
+fig = go.Figure()
+for label, series, color in [
+    ("Primates-specific", pri_sp_count, COL_PRI),
+    ("TOGA (primates)",   toga_sp_count, COL_TOGA),
+]:
+    s = series.dropna().sort_values()
+    fig.add_trace(go.Scatter(
+        x=s, y=np.arange(1, len(s) + 1) / len(s),
+        mode="lines", name=label, line=dict(color=color, width=2)))
+fig.update_layout(title="ECDF — primate species per gene",
+                  xaxis_title="Number of species/assemblies",
+                  yaxis_title="Cumulative proportion")
+show_fig(fig)
+```
+
+## Species coverage across genes
+
+```{python}
+#| label: species-coverage-both
+n_genes_pri  = len(pri_genes)
+n_genes_toga = len(toga_genes)
+
+cov_pri = (df_pri_seq.groupby("species")["gene"].nunique()
+           .reset_index(name="n_genes")
+           .assign(pct=lambda d: d["n_genes"] / n_genes_pri,
+                   dataset="Primates-specific"))
+cov_toga = (df_toga_pri.groupby("species")["gene"].nunique()
+            .reset_index(name="n_genes")
+            .assign(pct=lambda d: d["n_genes"] / n_genes_toga,
+                    dataset="TOGA (primates)"))
+
+cov_all = pd.concat([cov_pri, cov_toga], ignore_index=True)
+top_sp  = (cov_all.groupby("species")["n_genes"].sum()
+           .nlargest(40).index.tolist())
+
+fig = px.bar(
+    cov_all[cov_all["species"].isin(top_sp)].sort_values("pct", ascending=False),
+    x="species", y="pct", color="dataset",
+    color_discrete_map={"Primates-specific": COL_PRI, "TOGA (primates)": COL_TOGA},
+    barmode="group",
+    title="Top-40 species: fraction of genes covered (primate subset)",
+    labels={"species": "", "pct": "Gene coverage"},
+)
+fig.update_xaxes(tickangle=45)
+fig.update_yaxes(tickformat=".0%")
+fig.update_layout(height=500)
+show_fig(fig)
+```
+
+---
+
+# 4. Clade Representation {.tabset}
+
+```{python}
+#| label: clade-setup
+# Map species to family for both datasets
+sp_pri_all  = df_pri_seq["species"].unique()
+sp_toga_all = df_toga_pri["species"].dropna().unique()
+
+def build_sp_info(species_arr, n_total_genes, seq_df, gene_col="gene", sp_col="species"):
+    rows = []
+    cov  = seq_df.groupby(sp_col)[gene_col].nunique()
+    for sp in species_arr:
+        info = map_species(sp)
+        rows.append({
+            "species":    sp,
+            "family":     info["family"],
+            "tax_id":     info["tax_id"],
+            "n_genes":    int(cov.get(sp, 0)),
+            "pct_genes":  cov.get(sp, 0) / n_total_genes,
+        })
+    return pd.DataFrame(rows)
+
+sp_info_pri  = build_sp_info(sp_pri_all,  n_genes_pri,  df_pri_seq)
+sp_info_toga = build_sp_info(sp_toga_all, n_genes_toga, df_toga_pri)
+```
+
+## Species per primate family
+
+```{python}
+#| label: family-species-count
+fam_pri = (sp_info_pri.groupby("family")["species"].nunique()
+           .reset_index(name="Primates-specific"))
+fam_toga = (sp_info_toga.groupby("family")["species"].nunique()
+            .reset_index(name="TOGA (primates)"))
+fam_cmp = fam_pri.merge(fam_toga, on="family", how="outer").fillna(0)
+fam_cmp = fam_cmp.melt(id_vars="family", var_name="dataset", value_name="n_species")
+fam_cmp["n_species"] = fam_cmp["n_species"].astype(int)
+
+fig = px.bar(
+    fam_cmp.sort_values("n_species", ascending=False),
+    x="family", y="n_species", color="dataset",
+    color_discrete_map={"Primates-specific": COL_PRI, "TOGA (primates)": COL_TOGA},
+    barmode="group",
+    title="Number of primate species per family in each dataset",
+    labels={"family": "Family", "n_species": "# Species", "dataset": ""},
+)
+fig.update_xaxes(tickangle=40)
+fig.update_layout(height=480)
+show_fig(fig)
+```
+
+## Mean gene coverage per family
+
+```{python}
+#| label: family-gene-coverage
+fam_cov_pri = (sp_info_pri.groupby("family")["pct_genes"]
+               .mean().reset_index().rename(columns={"pct_genes": "Primates-specific"}))
+fam_cov_toga = (sp_info_toga.groupby("family")["pct_genes"]
+                .mean().reset_index().rename(columns={"pct_genes": "TOGA (primates)"}))
+fam_cov = fam_cov_pri.merge(fam_cov_toga, on="family", how="outer").fillna(0)
+fam_cov = fam_cov.melt(id_vars="family", var_name="dataset", value_name="mean_gene_cov")
+
+fig = px.bar(
+    fam_cov.sort_values("mean_gene_cov", ascending=False),
+    x="family", y="mean_gene_cov", color="dataset",
+    color_discrete_map={"Primates-specific": COL_PRI, "TOGA (primates)": COL_TOGA},
+    barmode="group",
+    title="Mean gene coverage per species — by primate family",
+    labels={"family": "Family", "mean_gene_cov": "Mean gene coverage", "dataset": ""},
+)
+fig.update_xaxes(tickangle=40)
+fig.update_yaxes(tickformat=".0%")
+fig.update_layout(height=480)
+show_fig(fig)
+```
+
+## Heatmap: family × dataset coverage
+
+```{python}
+#| label: family-heatmap
+fam_heat_pri  = (sp_info_pri.groupby("family")["pct_genes"]
+                 .mean().rename("Primates-specific"))
+fam_heat_toga = (sp_info_toga.groupby("family")["pct_genes"]
+                 .mean().rename("TOGA (primates)"))
+fm = pd.concat([fam_heat_pri, fam_heat_toga], axis=1).fillna(0)
+
+fig = px.imshow(
+    fm.T,
+    color_continuous_scale="RdYlGn",
+    zmin=0, zmax=1,
+    title="Mean gene coverage per family (rows = dataset)",
+    labels=dict(color="Coverage"),
+    text_auto=".0%",
+    height=280,
+)
+fig.update_xaxes(tickangle=40, title=None)
+fig.update_yaxes(title=None)
+show_fig(fig)
+```
+
+## Species present in one dataset only
+
+```{python}
+#| label: exclusive-species
+sp_pri_set  = set(sp_info_pri["species"])
+sp_toga_set = set(sp_info_toga["species"])
+
+excl_pri  = sp_info_pri[~sp_info_pri["species"].isin(sp_toga_set)].copy()
+excl_toga = sp_info_toga[~sp_info_toga["species"].isin(sp_pri_set)].copy()
+
+excl_pri["present_in"]  = "Primates-specific only"
+excl_toga["present_in"] = "TOGA only"
+excl_all = pd.concat([excl_pri, excl_toga], ignore_index=True)
+
+print(f"Species only in Primates-specific : {len(excl_pri)}")
+print(f"Species only in TOGA (primates)   : {len(excl_toga)}")
+
+fig = px.bar(
+    excl_all.groupby(["family", "present_in"]).size().reset_index(name="n"),
+    x="family", y="n", color="present_in",
+    color_discrete_map={
+        "Primates-specific only": COL_PRI,
+        "TOGA only":              COL_TOGA,
+    },
+    barmode="stack",
+    title="Exclusive species per primate family",
+    labels={"family": "Family", "n": "# Species", "present_in": ""},
+)
+fig.update_xaxes(tickangle=40)
+fig.update_layout(height=480)
+show_fig(fig)
+```
+
+---
+
+# 5. Gene Completeness & Quality {.tabset}
+
+## Ambiguous codon distribution
+
+```{python}
+#| label: amb-dist
+fig = go.Figure()
+for label, df_, color in [
+    ("Primates-specific", df_pri_seq,  COL_PRI),
+    ("TOGA (primates)",   df_toga_pri, COL_TOGA),
+]:
+    sub = df_["amb_prop"].dropna()
+    sub = sub[sub >= 0]
+    xs  = np.linspace(0, min(sub.quantile(0.99), 1), 300)
+    from scipy.stats import gaussian_kde
+    if len(sub) > 1:
+        kde = gaussian_kde(sub)
+        fig.add_trace(go.Scatter(x=xs, y=kde(xs), mode="lines", name=label,
+                                  line=dict(color=color, width=2),
+                                  fill="tozeroy", opacity=0.3))
+fig.update_layout(title="Ambiguous codon proportion per sequence",
+                  xaxis_title="Ambiguous proportion",
+                  yaxis_title="Density",
+                  xaxis_tickformat=".0%")
+show_fig(fig)
+```
+
+## Gap-only codons
+
+```{python}
+#| label: gap-codons
+fig = go.Figure()
+for label, df_, color in [
+    ("Primates-specific", df_pri_seq,  COL_PRI),
+    ("TOGA (primates)",   df_toga_pri, COL_TOGA),
+]:
+    # Proportion of codons that are all-gap
+    sub_pct = (df_["amb_codons"] / df_["total_codons"]).dropna()
+    fig.add_trace(go.Box(y=sub_pct, name=label, marker_color=color, boxmean=True))
+
+fig.update_layout(title="Ambiguous codon proportion per sequence — boxplot",
+                  yaxis_title="Proportion",
+                  yaxis_tickformat=".1%")
+show_fig(fig)
+```
+
+## TOGA filtering: dedup then chi2
+
+Kuderna/Alejandro data is already filtered; only TOGA is processed here.
+Order of operations mirrors the mammals pipeline: **dedup first, chi2 second**.
+
+```{python}
+#| label: toga-dedup-chi2
+# ── Step 1: dedup — best assembly per (gene, species) ─────────────────────────
+_meta_ranked = (
+    meta[["assembly_id", "NCBI assembly status", "scaffold N50 (bp)"]]
+    .rename(columns={"assembly_id": "assembly",
+                     "NCBI assembly status": "ncbi_status",
+                     "scaffold N50 (bp)": "scaffold_n50"})
+    .copy()
+)
+_meta_ranked["scaffold_n50"] = pd.to_numeric(
+    _meta_ranked["scaffold_n50"].str.replace(",", "", regex=False), errors="coerce")
+_meta_ranked["status_rank"] = (
+    _meta_ranked["ncbi_status"]
+    .map({"Complete Genome": 0, "Chromosome": 0, "Scaffold": 1, "Contig": 2})
+    .fillna(3).astype(int)
+)
+
+_dedup_cached = cache_load("toga_pri_dedup")
+if _dedup_cached is not None:
+    df_toga_pri_dedup = _dedup_cached
+    print(f"TOGA dedup loaded from cache: {len(df_toga_pri_dedup)} sequences")
+else:
+    df_toga_pri_dedup = (
+        df_toga_pri
+        .merge(_meta_ranked[["assembly", "status_rank", "scaffold_n50"]],
+               on="assembly", how="left")
+        .sort_values(
+            ["gene", "species", "status_rank", "scaffold_n50", "well_codons"],
+            ascending=[True, True, True, False, False],
+            na_position="last",
+        )
+        .drop_duplicates(subset=["gene", "species"], keep="first")
+        .drop(columns=["status_rank", "scaffold_n50"], errors="ignore")
+        .reset_index(drop=True)
+    )
+    cache_save("toga_pri_dedup", df_toga_pri_dedup)
+
+n_removed_dedup = len(df_toga_pri) - len(df_toga_pri_dedup)
+print(f"TOGA primate sequences before dedup : {len(df_toga_pri):,}")
+print(f"TOGA primate sequences after dedup  : {len(df_toga_pri_dedup):,}  "
+      f"(removed {n_removed_dedup:,})")
+
+# ── Step 2: chi2 on deduped TOGA primates ─────────────────────────────────────
+_chi2_cached = cache_load("chi2_toga_dedup")
+if _chi2_cached is not None:
+    df_chi2_toga = _chi2_cached
+    print(f"Chi2 loaded from cache: {len(df_chi2_toga)} rows")
+else:
+    def _chi2_gene_toga(r):
+        ps = pd.DataFrame(r["per_seq"])
+        # Keep only deduped assemblies for this gene
+        kept = set(df_toga_pri_dedup.loc[df_toga_pri_dedup["gene"] == r["gene"], "assembly"])
+        ps_dedup = ps[ps["assembly"].isin(kept)]
+        return (simulate_chi2_gene(ps_dedup, "assembly", CHI2_THRESH)
+                if len(ps_dedup) >= MIN_SPECIES else None)
+
+    _toga_res = [x for x in
+                 Parallel(n_jobs=N_JOBS, backend="loky")(
+                     delayed(_chi2_gene_toga)(r) for r in toga_parsed)
+                 if x is not None]
+    df_chi2_toga = pd.concat(_toga_res, ignore_index=True) if _toga_res else pd.DataFrame()
+    cache_save("chi2_toga_dedup", df_chi2_toga)
+
+n_flag_toga = int(df_chi2_toga["flagged"].sum()) if len(df_chi2_toga) else 0
+pct_toga    = n_flag_toga / len(df_chi2_toga) if len(df_chi2_toga) else 0
+
+# ── Filtered TOGA primate sequence set ────────────────────────────────────────
+if len(df_chi2_toga):
+    _kept_keys = df_chi2_toga.loc[~df_chi2_toga["flagged"], ["gene", "assembly"]]
+    df_toga_pri_filt = df_toga_pri_dedup.merge(
+        _kept_keys, on=["gene", "assembly"], how="inner")
+else:
+    df_toga_pri_filt = df_toga_pri_dedup.copy()
+
+print(f"\nChi2 flagged (TOGA dedup)   : {n_flag_toga:,} ({pct_toga:.1%})")
+print(f"TOGA primate sequences final: {len(df_toga_pri_filt):,}")
+print(f"  (raw={len(df_toga_pri):,} → dedup={len(df_toga_pri_dedup):,} "
+      f"→ chi2={len(df_toga_pri_filt):,})")
+
+show_table(pd.DataFrame({
+    "Stage": ["Raw (TOGA primates)", "After dedup", "After dedup + chi2",
+              "Kuderna/Alejandro (pre-filtered)"],
+    "Sequences": [len(df_toga_pri), len(df_toga_pri_dedup),
+                  len(df_toga_pri_filt), len(df_pri_seq)],
+    "Genes": [df_toga_pri["gene"].nunique(), df_toga_pri_dedup["gene"].nunique(),
+              df_toga_pri_filt["gene"].nunique(), df_pri_seq["gene"].nunique()],
+    "Species/assemblies": [df_toga_pri["assembly"].nunique(),
+                           df_toga_pri_dedup["species"].nunique(),
+                           df_toga_pri_filt["species"].nunique(),
+                           df_pri_seq["species"].nunique()],
+}), paging=False, caption="Filtering funnel: TOGA primates vs Kuderna reference")
+```
+
+## Alignment length comparison
+
+```{python}
+#| label: aln-length-cmp
+fig = make_subplots(rows=1, cols=2, subplot_titles=["Distribution (log)", "Boxplot (log)"])
+from scipy.stats import gaussian_kde as _kde
+
+for label, df_, color in [
+    ("Primates-specific", df_pri_gene,  COL_PRI),
+    ("TOGA/Mammals",      df_toga_gene, COL_TOGA),
+]:
+    sub = df_["aln_length"].dropna()
+    sub_pos = sub[sub > 0]
+    log_v   = np.log10(sub_pos)
+    xs      = np.linspace(log_v.min(), log_v.max(), 300)
+    kde     = _kde(log_v)
+    fig.add_trace(go.Scatter(x=10**xs, y=kde(xs), mode="lines", name=label,
+                              line=dict(color=color, width=2),
+                              fill="tozeroy", opacity=0.3), row=1, col=1)
+    fig.add_trace(go.Box(y=sub_pos, name=label, marker_color=color, boxmean=True,
+                          showlegend=False), row=1, col=2)
+
+fig.update_xaxes(type="log", row=1, col=1)
+fig.update_yaxes(type="log", row=1, col=2)
+fig.update_layout(title="Alignment length (nucleotides) — both datasets", height=450)
+show_fig(fig)
+```
+
+---
+
+# 6. Shared Genes — Direct Comparison
+
+```{python}
+#| label: shared-gene-stats
+pri_gene_sum  = (df_pri_seq.groupby("gene").agg(
+    n_species_pri   = ("species",   "nunique"),
+    mean_amb_pri    = ("amb_prop",  "mean"),
+    aln_length_pri  = ("aln_length","first"),
+).reset_index())
+
+toga_pri_sum  = (df_toga_pri.groupby("gene").agg(
+    n_species_toga  = ("assembly",  "nunique"),
+    mean_amb_toga   = ("amb_prop",  "mean"),
+    aln_length_toga = ("aln_length","first"),
+).reset_index())
+
+shared_genes = pri_gene_sum.merge(toga_pri_sum, on="gene")
+print(f"Genes present in both with primate coverage: {len(shared_genes)}")
+```
+
+## Species count comparison (shared genes)
+
+```{python}
+#| label: shared-species-count
+fig = make_subplots(rows=1, cols=2,
+                    subplot_titles=["Scatter (TOGA vs Primates-specific)",
+                                    "Δ species count (Primates − TOGA)"])
+
+fig.add_trace(go.Scatter(
+    x=shared_genes["n_species_toga"], y=shared_genes["n_species_pri"],
+    mode="markers", marker=dict(opacity=0.3, size=4, color="#455A64"),
+    showlegend=False), row=1, col=1)
+mn = min(shared_genes[["n_species_toga","n_species_pri"]].min())
+mx = max(shared_genes[["n_species_toga","n_species_pri"]].max())
+fig.add_trace(go.Scatter(x=[mn, mx], y=[mn, mx], mode="lines",
+                          line=dict(color="red", dash="dash"), showlegend=False),
+              row=1, col=1)
+
+delta = shared_genes["n_species_pri"] - shared_genes["n_species_toga"]
+fig.add_trace(go.Histogram(x=delta, nbinsx=40, marker_color=T10[4], showlegend=False),
+              row=1, col=2)
+fig.add_vline(x=0, line_color="red", line_dash="dash", row=1, col=2)
+
+fig.update_xaxes(title_text="TOGA primate assemblies", row=1, col=1)
+fig.update_yaxes(title_text="Primates-specific species", row=1, col=1)
+fig.update_xaxes(title_text="Δ species (Primates − TOGA)", row=1, col=2)
+fig.update_layout(title="Primate species count per gene (shared genes)", height=450)
+show_fig(fig)
+```
+
+## Ambiguous proportion comparison
+
+```{python}
+#| label: shared-amb-cmp
+fig = px.scatter(
+    shared_genes, x="mean_amb_toga", y="mean_amb_pri",
+    opacity=0.35, color_discrete_sequence=[T10[6]],
+    title="Mean ambiguous codon proportion per gene — TOGA vs Primates-specific",
+    labels={"mean_amb_toga": "TOGA (primates) — mean amb. prop",
+            "mean_amb_pri":  "Primates-specific — mean amb. prop"},
+    trendline="ols",
+)
+mn = min(shared_genes["mean_amb_toga"].min(), shared_genes["mean_amb_pri"].min())
+mx = max(shared_genes["mean_amb_toga"].max(), shared_genes["mean_amb_pri"].max())
+fig.add_trace(go.Scatter(x=[mn, mx], y=[mn, mx], mode="lines",
+                          line=dict(color="red", dash="dash"), showlegend=False))
+fig.update_traces(marker_size=4, selector=dict(mode="markers"))
+fig.update_xaxes(tickformat=".1%")
+fig.update_yaxes(tickformat=".1%")
+show_fig(fig)
+```
+
+---
+
+# 7. Taxonomic Breadth at Different Scales {.tabset}
+
+```{python}
+#| label: taxonomic-breadth-setup
+# Count unique families covered by each dataset
+all_pri_families  = sp_info_pri["family"].dropna().unique()
+all_toga_families = sp_info_toga["family"].dropna().unique()
+
+fam_only_pri  = set(all_pri_families)  - set(all_toga_families)
+fam_only_toga = set(all_toga_families) - set(all_pri_families)
+fam_shared_fm = set(all_pri_families)  & set(all_toga_families)
+
+breadth = pd.DataFrame({
+    "Scale":  ["Genes", "Species (primates)", "Families"],
+    "Primates-specific": [
+        len(pri_genes),
+        df_pri_seq["species"].nunique(),
+        len(set(all_pri_families)),
+    ],
+    "TOGA (primates)": [
+        len(toga_genes),
+        df_toga_pri["species"].dropna().nunique(),
+        len(set(all_toga_families)),
+    ],
+})
+show_table(breadth, paging=False, caption="Taxonomic breadth comparison")
+```
+
+## Gene-level counts across family bins
+
+```{python}
+#| label: gene-count-per-family-bin
+# For each family, how many genes have ≥1 representative?
+g_pri_fam = {}
+for fam in all_pri_families:
+    sp_in_fam = sp_info_pri[sp_info_pri["family"] == fam]["species"].tolist()
+    genes_covered = df_pri_seq[df_pri_seq["species"].isin(sp_in_fam)]["gene"].nunique()
+    g_pri_fam[fam] = genes_covered
+
+g_toga_fam = {}
+for fam in all_toga_families:
+    sp_in_fam = sp_info_toga[sp_info_toga["family"] == fam]["species"].tolist()
+    genes_covered = df_toga_pri[df_toga_pri["species"].isin(sp_in_fam)]["gene"].nunique()
+    g_toga_fam[fam] = genes_covered
+
+fam_genes = pd.DataFrame({
+    "family":            list(set(all_pri_families) | set(all_toga_families)),
+}).assign(
+    genes_pri  = lambda d: d["family"].map(g_pri_fam).fillna(0).astype(int),
+    genes_toga = lambda d: d["family"].map(g_toga_fam).fillna(0).astype(int),
+).sort_values("genes_pri", ascending=False)
+
+fig = go.Figure()
+fig.add_trace(go.Bar(x=fam_genes["family"], y=fam_genes["genes_pri"],
+                      name="Primates-specific", marker_color=COL_PRI, opacity=0.8))
+fig.add_trace(go.Bar(x=fam_genes["family"], y=fam_genes["genes_toga"],
+                      name="TOGA (primates)", marker_color=COL_TOGA, opacity=0.8))
+fig.update_layout(barmode="group", title="Genes with ≥1 sequence per primate family",
+                  xaxis_tickangle=40, height=480,
+                  xaxis_title="Family", yaxis_title="# Genes covered")
+show_fig(fig)
+```
+
+## Species richness per family
+
+```{python}
+#| label: species-richness
+fam_richness = pd.DataFrame({
+    "family":       list(set(all_pri_families) | set(all_toga_families)),
+}).assign(
+    sp_pri  = lambda d: d["family"].map(
+        sp_info_pri.groupby("family")["species"].nunique()).fillna(0).astype(int),
+    sp_toga = lambda d: d["family"].map(
+        sp_info_toga.groupby("family")["species"].nunique()).fillna(0).astype(int),
+).sort_values("sp_pri", ascending=False)
+
+fig = go.Figure()
+fig.add_trace(go.Bar(x=fam_richness["family"], y=fam_richness["sp_pri"],
+                      name="Primates-specific", marker_color=COL_PRI, opacity=0.8))
+fig.add_trace(go.Bar(x=fam_richness["family"], y=fam_richness["sp_toga"],
+                      name="TOGA (primates)", marker_color=COL_TOGA, opacity=0.8))
+fig.update_layout(barmode="group", title="Species richness per primate family",
+                  xaxis_tickangle=40, height=480,
+                  xaxis_title="Family", yaxis_title="# Species")
+show_fig(fig)
+```
+
+---
+
+# 8. Recommendation
+
+```{python}
+#| label: recommendation
+# ── Compute summary scores ──────────────────────────────────────────────────
+mean_sp_pri  = df_pri_seq.groupby("gene")["species"].nunique().mean()
+mean_sp_toga = df_toga_pri.groupby("gene")["assembly"].nunique().mean()
+
+med_amb_pri  = df_pri_seq["amb_prop"].median()
+med_amb_toga = df_toga_pri["amb_prop"].median()
+
+gene_count_pri  = len(pri_genes)
+gene_count_toga = len(toga_genes)
+
+sp_count_pri  = df_pri_seq["species"].nunique()
+sp_count_toga = df_toga_pri["assembly"].nunique()
+
+fam_count_pri  = len(set(all_pri_families) - {"Unknown"})
+fam_count_toga = len(set(all_toga_families) - {"Unknown"})
+
+pct_flagged_pri  = pct_pri
+pct_flagged_toga = pct_toga
+
+scorecard = pd.DataFrame({
+    "Criterion": [
+        "Gene count",
+        "Primate species/assemblies",
+        "Primate families covered",
+        "Mean species per gene",
+        "Median ambiguous codon prop.",
+        "Chi² flagging rate (lower = better)",
+    ],
+    "Primates-specific": [
+        gene_count_pri,
+        sp_count_pri,
+        fam_count_pri,
+        f"{mean_sp_pri:.1f}",
+        f"{med_amb_pri:.3%}",
+        f"{pct_flagged_pri:.2%}",
+    ],
+    "TOGA / Mammals": [
+        gene_count_toga,
+        sp_count_toga,
+        fam_count_toga,
+        f"{mean_sp_toga:.1f}",
+        f"{med_amb_toga:.3%}",
+        f"{pct_flagged_toga:.2%}",
+    ],
+})
+show_table(scorecard, paging=False, caption="Summary scorecard")
+```
+
+```{python}
+#| label: recommendation-text
+#| echo: false
+lines = [
+    "## Which dataset should you use for primate phylogenetics?",
+    "",
+    "Based on the analysis above, consider the following trade-offs:",
+    "",
+    f"**Primates-specific** (`{DIR_PRI}`):",
+    f"  - {gene_count_pri} genes, {sp_count_pri} species, {fam_count_pri} families",
+    f"  - Mean {mean_sp_pri:.1f} primate sequences per gene",
+    f"  - Median ambiguous codon proportion: {med_amb_pri:.2%}",
+    f"  - Chi² flagging rate: {pct_flagged_pri:.2%}",
+    "  - Headers are Species_name (directly phylogenetically interpretable)",
+    "  - No dedup needed (one sequence per species per gene by design)",
+    "",
+    f"**TOGA / Mammals (primate subset)** (`{DIR_TOGA}`):",
+    f"  - {gene_count_toga} genes total; primate assemblies = {sp_count_toga}",
+    f"  - Mean {mean_sp_toga:.1f} primate assemblies per gene",
+    f"  - Median ambiguous codon proportion: {med_amb_toga:.2%}",
+    f"  - Chi² flagging rate: {pct_flagged_toga:.2%}",
+    "  - Headers are assembly IDs (require mapping to species; multiple assemblies per species possible)",
+    "",
+    "**Key considerations:**",
+    "  1. If you need *species-level* trees and clean per-species sequences, "
+       "the **Primates-specific** set is preferable.",
+    "  2. If you need broader *gene coverage* or want to leverage the TOGA completeness "
+       "scores, the **TOGA subset** may contain more genes.",
+    "  3. For TOGA, apply dedup-by-assembly-quality to keep one assembly per species "
+       "before phylogenetic inference.",
+    "  4. Whichever set has lower median ambiguous proportion and chi² flagging rate "
+       "has better raw sequence quality.",
+]
+print("\n".join(lines))
+```
+
+---
+
+# 9. Full Data Tables {.tabset}
+
+## Primates-specific genes
+
+```{python}
+#| label: table-pri-genes
+show_table(df_pri_gene.sort_values("gene"), caption="Primates-specific gene summary")
+```
+
+## TOGA gene summary
+
+```{python}
+#| label: table-toga-genes
+show_table(df_toga_gene.sort_values("gene"), caption="TOGA/Mammals gene summary")
+```
+
+## Shared genes comparison
+
+```{python}
+#| label: table-shared
+sg = shared_genes.copy()
+sg["mean_amb_pri"]  = sg["mean_amb_pri"].map("{:.2%}".format)
+sg["mean_amb_toga"] = sg["mean_amb_toga"].map("{:.2%}".format)
+show_table(sg.sort_values("gene"), caption="Shared genes — side-by-side primate coverage")
+```
+
+## Exclusive species
+
+```{python}
+#| label: table-excl-species
+excl_out = excl_all[["species", "family", "tax_id", "n_genes", "pct_genes",
+                       "present_in"]].sort_values(["present_in", "family", "species"]).copy()
+excl_out["pct_genes"] = excl_out["pct_genes"].map("{:.1%}".format)
+excl_out["tax_id"]    = excl_out["tax_id"].fillna("—")
+show_table(excl_out, caption="Species present in only one dataset")
+```
+
+---
+
+# 10. Session Info
+
+```{python}
+#| label: session
+import sys, importlib as _il
+print(f"Python : {sys.version}")
+for mod in ["numpy", "pandas", "plotly", "joblib", "scipy", "itables"]:
+    try:
+        print(f"{mod:<12}: {_il.import_module(mod).__version__}")
+    except Exception:
+        pass
+```

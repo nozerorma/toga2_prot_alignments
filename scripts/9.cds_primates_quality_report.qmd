@@ -1,0 +1,463 @@
+---
+title: "Primate CDS Quality Report"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-float: true
+    embed-resources: false
+    code-fold: true
+    theme: flatly
+  typst:
+    toc: true
+jupyter: python3
+
+# (Parameters are defined directly in the setup cell below)
+---
+
+```{=html}
+<style>
+.cell-output-display { margin-top: 2.2em; }
+h2, h3, h4 { margin-top: 1.8em; margin-bottom: 1.1em; }
+.nav-tabs   { margin-bottom: 1.4em; }
+</style>
+```
+
+```{python}
+#| label: setup
+#| include: false
+import os, re, sys, importlib.util, warnings, pickle
+from pathlib import Path
+import numpy as np
+import pandas as pd
+from joblib import Parallel, delayed
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from itables import show
+import itables.options as opt
+warnings.filterwarnings("ignore")
+opt.maxBytes = 0
+
+# ── Parameters (edit here to customise) ──────────────────────────────────────
+DIR_CDS       = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Primates_CDS"
+FASTA_EXT     = ".fa"
+TAXID_FILE    = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/taxa_info/taxid_species_family_primates.tsv"
+N_JOBS        = -1
+CACHE_DIR     = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/reports/tmp/primates/cds_quality_cache"
+
+if CACHE_DIR:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+
+# Tableau-10 palette
+T10 = px.colors.qualitative.T10
+
+# ── Pickle cache helpers ──────────────────────────────────────────────────────
+def cache_load(name: str):
+    if not CACHE_DIR:
+        return None
+    p = os.path.join(CACHE_DIR, f"{name}.pkl")
+    if os.path.exists(p):
+        with open(p, "rb") as fh:
+            obj = pickle.load(fh)
+        # treat empty cache as a miss (may be from a previous failed run)
+        if obj is not None and (not hasattr(obj, "__len__") or len(obj) > 0):
+            return obj
+    return None
+
+def cache_save(name: str, obj):
+    if not CACHE_DIR:
+        return
+    with open(os.path.join(CACHE_DIR, f"{name}.pkl"), "wb") as fh:
+        pickle.dump(obj, fh)
+
+# ── PDF / HTML rendering helpers ──────────────────────────────────────────────
+IS_PDF = os.environ.get("RENDER_FORMAT", "html") == "pdf"
+
+def show_fig(fig, height=None):
+    if fig.layout.annotations:
+        t = fig.layout.margin.t if fig.layout.margin.t else 50
+        fig.update_layout(margin_t=max(t, 90))
+    if IS_PDF:
+        from IPython.display import Image, display
+        display(Image(fig.to_image(format="png", width=1400,
+                                   height=height or 600, scale=2)))
+    else:
+        fig.show()
+
+def show_table(df, caption="", **kwargs):
+    if IS_PDF:
+        from IPython.display import Markdown, display
+        hdr = f"**{caption}**\n\n" if caption else ""
+        try:
+            display(Markdown(hdr + df.to_markdown(index=False)))
+        except Exception:
+            display(Markdown(hdr + df.to_string()))
+    else:
+        from itables import show as _show
+        _show(df, caption=caption, **kwargs)
+```
+
+# 1. Data Loading
+
+## CDS parser
+
+Primates CDS alignments follow the naming convention `GeneName.Species.fa` with FASTA
+headers `>Species_name` (underscore-separated). Codons are counted in triplets;
+ambiguous positions contain `N`, `-`, or `X`.
+
+```{python}
+#| label: cds-parser
+_AMBIG = np.array([ord("N"), ord("-"), ord("X")], dtype=np.uint8)
+
+def parse_primate_cds(filepath: str) -> dict | None:
+    """
+    Parse a single primate CDS FASTA alignment.
+    Filename: GeneName.Species.fa
+    Headers:  >Species_name
+    Returns a per-gene summary and per-sequence codon metrics.
+    """
+    try:
+        with open(filepath) as fh:
+            lines = fh.readlines()
+
+        header_idx = [i for i, l in enumerate(lines) if l.startswith(">")]
+        n_seq = len(header_idx)
+        if n_seq == 0:
+            return None
+
+        species = [lines[i].lstrip(">").strip().split()[0] for i in header_idx]
+
+        seqs = []
+        for k, hi in enumerate(header_idx):
+            start = hi + 1
+            end   = header_idx[k + 1] if k + 1 < n_seq else len(lines)
+            seqs.append("".join(l.strip() for l in lines[start:end]))
+
+        aln_length = len(seqs[0]) if seqs else 0
+
+        fname     = os.path.basename(filepath)
+        stem      = fname[: -len(FASTA_EXT)] if fname.endswith(FASTA_EXT) else fname
+        gene_name = stem.split(".")[0]
+
+        per_seq = []
+        for sp, seq in zip(species, seqs):
+            seq_bytes = np.frombuffer(seq.upper().encode(), dtype=np.uint8)
+            n_full    = (len(seq_bytes) // 3) * 3
+            if n_full == 0:
+                continue
+            arr       = seq_bytes[:n_full].reshape(-1, 3)
+            is_amb    = np.isin(arr, _AMBIG).any(axis=1)
+            amb_cod   = int(is_amb.sum())
+            well_cod  = int((~is_amb).sum())
+            total_cod = amb_cod + well_cod
+
+            # Gap-only codons: all three chars are '-'
+            gap_only  = int((arr == ord("-")).all(axis=1).sum())
+            gap_prop  = amb_cod / total_cod if total_cod > 0 else float("nan")
+
+            per_seq.append({
+                "gene":       gene_name,
+                "species":    sp,
+                "well_codons": well_cod,
+                "amb_codons":  amb_cod,
+                "total_codons": total_cod,
+                "gap_only_codons": gap_only,
+                "amb_prop":    gap_prop,
+                "aln_length":  aln_length,
+            })
+
+        if not per_seq:
+            return None
+
+        return {
+            "gene":       gene_name,
+            "filepath":   filepath,
+            "n_species":  n_seq,
+            "aln_length": aln_length,
+            "per_seq":    per_seq,
+        }
+
+    except Exception:
+        return None
+```
+
+## Load all alignments
+
+```{python}
+#| label: load-files
+_cached = cache_load("parsed_raw")
+if _cached is not None:
+    raw_parsed = _cached
+    print(f"Loaded {len(raw_parsed)} alignments from cache.")
+else:
+    cds_files = sorted(Path(DIR_CDS).glob(f"*{FASTA_EXT}"))
+    print(f"CDS files found: {len(cds_files)}")
+
+    raw_parsed = Parallel(n_jobs=N_JOBS, backend="threading")(
+        delayed(parse_primate_cds)(str(f)) for f in cds_files)
+    raw_parsed = [r for r in raw_parsed if r is not None]
+    cache_save("parsed_raw", raw_parsed)
+    print(f"Parsed successfully: {len(raw_parsed)}")
+
+# Gene-level summary
+df_gene = pd.DataFrame([{k: v for k, v in r.items() if k != "per_seq"}
+                         for r in raw_parsed])
+
+# Sequence-level (flat)
+df_seq = pd.DataFrame([row for r in raw_parsed for row in r["per_seq"]])
+
+if df_gene.empty:
+    df_gene["mean_amb_prop"] = pd.Series(dtype=float)
+elif not df_seq.empty:
+    gene_amb = (df_seq.groupby("gene", as_index=False)["amb_prop"]
+                     .mean()
+                     .rename(columns={"amb_prop": "mean_amb_prop"}))
+    df_gene = df_gene.merge(gene_amb, on="gene", how="left")
+else:
+    df_gene["mean_amb_prop"] = np.nan
+
+print(f"\nGenes (alignments)  : {len(df_gene)}")
+print(f"Sequences total     : {len(df_seq)}")
+print(f"Unique species      : {df_seq['species'].nunique()}")
+```
+
+---
+
+# 2. Raw CDS Quality Overview
+
+## Species count distribution
+
+```{python}
+#| label: species-dist-raw
+fig = make_subplots(rows=1, cols=2, subplot_titles=["Histogram", "ECDF"])
+
+x = df_gene["n_species"]
+fig.add_trace(go.Histogram(x=x, nbinsx=40, marker_color=T10[0], opacity=0.8,
+                            name="Alignments"), row=1, col=1)
+x_s = x.sort_values()
+ecdf = np.arange(1, len(x_s) + 1) / len(x_s)
+fig.add_trace(go.Scatter(x=x_s, y=ecdf, mode="lines",
+                          line=dict(color=T10[0], width=2), name="ECDF"),
+              row=1, col=2)
+
+fig.update_xaxes(title_text="Number of species", row=1, col=1)
+fig.update_xaxes(title_text="Number of species", row=1, col=2)
+fig.update_yaxes(title_text="Count", row=1, col=1)
+fig.update_yaxes(title_text="Cumulative proportion", row=1, col=2)
+fig.update_layout(title="Raw CDS: species per alignment", height=420, showlegend=False)
+show_fig(fig)
+```
+
+## Alignment length distribution
+
+```{python}
+#| label: length-dist-raw
+from scipy.stats import gaussian_kde
+sub = df_gene["aln_length"].dropna()
+log_v = np.log10(sub[sub > 0])
+xs = np.linspace(log_v.min(), log_v.max(), 300)
+kde = gaussian_kde(log_v)
+
+fig = make_subplots(rows=1, cols=2, subplot_titles=["Density (log x)", "Boxplot"])
+fig.add_trace(go.Scatter(x=10**xs, y=kde(xs), mode="lines",
+                          line=dict(color=T10[1], width=2), fill="tozeroy"), row=1, col=1)
+fig.add_trace(go.Box(y=sub, marker_color=T10[1], boxmean=True), row=1, col=2)
+fig.update_xaxes(type="log", title_text="Alignment length (bp)", row=1, col=1)
+fig.update_yaxes(title_text="Density", row=1, col=1)
+fig.update_layout(title="Alignment length distribution", height=420, showlegend=False)
+show_fig(fig)
+```
+
+## Ambiguous codon proportion per sequence
+
+```{python}
+#| label: amb-prop-raw
+fig = px.histogram(
+    df_seq, x="amb_prop", nbins=60,
+    color_discrete_sequence=[T10[2]],
+    title="Ambiguous codon proportion per sequence (raw CDS)",
+    labels={"amb_prop": "Ambiguous codon proportion"},
+)
+fig.update_xaxes(tickformat=".0%")
+show_fig(fig)
+```
+
+## Species coverage across genes
+
+```{python}
+#| label: species-coverage-raw
+sp_cov = (df_seq.groupby("species")["gene"].nunique()
+          .reset_index(name="n_genes")
+          .sort_values("n_genes", ascending=False))
+sp_cov["pct_coverage"] = sp_cov["n_genes"] / len(df_gene)
+
+fig = px.bar(
+    sp_cov.head(60), x="species", y="pct_coverage",
+    color="pct_coverage", color_continuous_scale="Blues",
+    title="Top-60 species by gene coverage (raw CDS)",
+    labels={"species": "Species", "pct_coverage": "Fraction of genes with this species"},
+)
+fig.update_xaxes(tickangle=45)
+fig.update_yaxes(tickformat=".0%")
+fig.update_layout(height=480)
+show_fig(fig)
+```
+
+---
+
+# 3. Species Taxonomy & Clade Coverage
+
+```{python}
+#| label: taxid-load
+for _cand in [
+    TAXID_FILE,
+    os.path.join("..", "taxa_info", "taxid_species_family_primates.tsv"),
+    os.path.join("taxa_info",       "taxid_species_family_primates.tsv"),
+]:
+    if os.path.exists(_cand):
+        TAXID_FILE = _cand
+        break
+
+tax = pd.read_csv(TAXID_FILE, sep="\t", dtype=str)
+
+# Build lookup: name → (tax_id, family)
+name2taxid = {}
+for _, row in tax.iterrows():
+    sp = row["species"].strip()
+    if sp:
+        name2taxid[sp] = row["tax_id"]
+
+taxid2info = {}
+for _, row in tax[tax["name_class"] == "scientific name"].iterrows():
+    taxid2info[row["tax_id"]] = {"canonical": row["species"], "family": row["family"]}
+
+def map_species(name: str) -> dict:
+    name = name.strip()
+    tid  = name2taxid.get(name)
+    if tid is None:
+        alt = name.replace("_", " ") if "_" in name else name.replace(" ", "_")
+        tid = name2taxid.get(alt)
+    if tid is None:
+        return {"tax_id": None, "canonical": name, "family": "Unknown"}
+    info = taxid2info.get(tid, {"canonical": name, "family": "Unknown"})
+    return {"tax_id": tid, **info}
+```
+
+## Coverage by primate family
+
+```{python}
+#| label: clade-coverage
+all_sp = df_seq["species"].unique()
+sp_info = pd.DataFrame([{"species": sp, **map_species(sp)} for sp in all_sp])
+sp_info["n_genes"] = sp_info["species"].map(
+    df_seq.groupby("species")["gene"].nunique())
+sp_info["pct_coverage"] = sp_info["n_genes"] / len(df_gene)
+
+fam_summary = (sp_info.groupby("family")
+               .agg(
+                   n_species        = ("species", "count"),
+                   mean_gene_cov    = ("pct_coverage", "mean"),
+                   median_gene_cov  = ("pct_coverage", "median"),
+               ).reset_index()
+               .sort_values("n_species", ascending=False))
+
+fig = px.bar(
+    fam_summary, x="family", y="n_species",
+    color="mean_gene_cov", color_continuous_scale="RdYlGn",
+    title="Primate families: species count and mean gene coverage",
+    labels={"family": "Family", "n_species": "# Species",
+            "mean_gene_cov": "Mean gene coverage"},
+    text="n_species",
+)
+fig.update_xaxes(tickangle=40)
+fig.update_layout(height=480)
+show_fig(fig)
+```
+
+## Species × gene coverage heatmap (top families)
+
+```{python}
+#| label: species-gene-heatmap
+top_families = fam_summary.head(8)["family"].tolist()
+sp_top = sp_info[sp_info["family"].isin(top_families)]["species"].tolist()
+
+# Sample to top-50 species by coverage if too many
+if len(sp_top) > 50:
+    sp_top = (sp_info[sp_info["family"].isin(top_families)]
+              .nlargest(50, "n_genes")["species"].tolist())
+
+# Binary presence matrix
+presence = (df_seq[df_seq["species"].isin(sp_top)]
+            .groupby(["species", "gene"])["amb_prop"].mean()
+            .unstack(fill_value=np.nan))
+
+sp_order = (sp_info.set_index("species").loc[
+    [s for s in sp_top if s in presence.index], "family"]
+            .sort_values().index.tolist())
+
+fig = px.imshow(
+    presence.loc[[s for s in sp_order if s in presence.index]],
+    color_continuous_scale="RdYlGn_r",
+    zmin=0, zmax=0.5,
+    title="Mean ambiguous codon proportion per species × gene (top-8 families, top-50 species)",
+    labels=dict(color="Amb. prop"),
+    height=800,
+)
+fig.update_xaxes(showticklabels=False, title="Genes")
+fig.update_layout(coloraxis_colorbar=dict(tickformat=".0%"))
+show_fig(fig)
+```
+
+---
+
+# 4. Full Data Tables {.tabset}
+
+## Gene summary (raw)
+
+```{python}
+#| label: table-gene-clean
+out = df_gene.sort_values("gene").copy()
+if "mean_amb_prop" in out.columns:
+    out["mean_amb_prop"] = out["mean_amb_prop"].map(
+        lambda x: "{:.2%}".format(x) if pd.notna(x) else ""
+    )
+show_table(out, caption="Gene-level summary (raw, no filtering applied)")
+```
+
+## All sequences (raw)
+
+```{python}
+#| label: table-seq-clean
+out_s = df_seq[["gene", "species", "well_codons", "amb_codons",
+                 "amb_prop"]].sort_values(["gene", "species"]).copy()
+out_s["amb_prop"] = out_s["amb_prop"].map("{:.2%}".format)
+show_table(out_s, caption="All sequences (raw, no filtering applied)")
+```
+
+## Species taxonomy
+
+```{python}
+#| label: table-species-tax
+sp_out = sp_info[["species", "canonical", "family", "tax_id",
+                   "n_genes", "pct_coverage"]].sort_values(["family", "species"]).copy()
+sp_out["pct_coverage"] = sp_out["pct_coverage"].map("{:.1%}".format)
+sp_out["tax_id"] = sp_out["tax_id"].fillna("—")
+show_table(sp_out, caption="Species with taxonomy and gene coverage")
+```
+
+---
+
+# 5. Session Info
+
+```{python}
+#| label: session
+import sys, importlib as _il
+print(f"Python  : {sys.version}")
+for mod in ["numpy", "pandas", "plotly", "joblib", "scipy", "itables"]:
+    try:
+        print(f"{mod:<12}: {_il.import_module(mod).__version__}")
+    except Exception:
+        pass
+```

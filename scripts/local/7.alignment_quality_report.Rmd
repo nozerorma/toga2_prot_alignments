@@ -1,0 +1,752 @@
+---
+title: "Alignment Quality & Comparison Report"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float:
+      collapsed: false
+    theme: flatly
+    highlight: tango
+    code_folding: hide
+    df_print: paged
+params:
+  # Directory containing FASTA alignments (.fa files)
+  dir_fasta: "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Primates_BMGE/PROT"
+  fasta_ext: ".fa"
+  # Directory containing Phylip-relaxed alignments (.phy files)
+  dir_phylip: "/data/samanthafs/scratch/lab_anavarro/mramon/2.Primates/1.Primates_data/2.Alignments/Primate_alignments"
+  phylip_ext: ".phy"
+  # Labels for the two sets
+  label_fasta: "New (FASTA)"
+  label_phylip: "Reference (Phylip)"
+  # Number of cores for parallel processing
+  n_cores: 4
+  # Outlier threshold (IQR multiplier)
+  iqr_mult: 1.5
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width  = 10,
+  fig.height = 6
+)
+```
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(DT)
+  library(parallel)
+  library(scales)
+  library(patchwork)
+  library(knitr)
+  library(kableExtra)
+})
+
+theme_set(theme_bw(base_size = 12))
+```
+
+# 1. Data Loading {.tabset}
+
+## FASTA parser
+
+```{r fasta-parser}
+#' Parse a single FASTA alignment and return summary metrics
+parse_fasta <- function(filepath) {
+  tryCatch({
+    lines <- readLines(filepath, warn = FALSE)
+    header_idx <- which(startsWith(lines, ">"))
+    n_seq <- length(header_idx)
+    if (n_seq == 0) return(NULL)
+
+    # Species names (strip the leading ">")
+    species <- sub("^>", "", lines[header_idx])
+    species <- trimws(sub("\\s.*", "", species))   # keep only first token
+
+    # Extract sequences
+    get_seq <- function(i) {
+      start <- header_idx[i] + 1L
+      end   <- if (i < n_seq) header_idx[i + 1L] - 1L else length(lines)
+      if (start > end) return("")
+      paste(lines[start:end], collapse = "")
+    }
+    seqs <- vapply(seq_len(n_seq), get_seq, character(1))
+
+    aln_length  <- nchar(seqs[1])
+    all_chars   <- paste(seqs, collapse = "")
+    total_chars <- nchar(all_chars)
+    gap_count   <- nchar(gsub("[^\\-]", "", all_chars))
+    miss_count  <- nchar(gsub("[^Xx?]", "", all_chars))
+
+    # Per-column gap rate: number of completely gapped columns
+    # (computed from matrix — skip for speed if n_seq > 0)
+    fully_gapped_cols <- NA_integer_
+    if (n_seq > 0 && aln_length > 0 && nchar(seqs[1]) == aln_length) {
+      mat <- do.call(rbind, strsplit(seqs, ""))
+      fully_gapped_cols <- sum(apply(mat == "-", 2, all))
+    }
+
+    list(
+      gene              = sub(params$fasta_ext, "", basename(filepath), fixed = TRUE),
+      filepath          = filepath,
+      n_species         = n_seq,
+      aln_length        = aln_length,
+      gap_count         = gap_count,
+      gap_prop          = if (total_chars > 0) gap_count / total_chars else NA_real_,
+      missing_count     = miss_count,
+      missing_prop      = if (total_chars > 0) miss_count / total_chars else NA_real_,
+      fully_gapped_cols = fully_gapped_cols,
+      species_list      = paste(sort(species), collapse = "|")
+    )
+  }, error = function(e) NULL)
+}
+```
+
+## Phylip parser
+
+```{r phylip-parser}
+#' Parse a single Phylip-relaxed alignment and return summary metrics
+parse_phylip <- function(filepath) {
+  tryCatch({
+    lines <- readLines(filepath, warn = FALSE)
+    if (length(lines) < 2) return(NULL)
+
+    header  <- as.integer(strsplit(trimws(lines[1]), "\\s+")[[1]])
+    n_seq   <- header[1]
+    aln_len <- header[2]
+    if (is.na(n_seq) || n_seq < 1) return(NULL)
+
+    # Handle interleaved vs sequential phylip — detect by line count
+    # For non-interleaved: lines 2..(n_seq+1) are the sequences
+    seq_lines <- lines[2:min(n_seq + 1, length(lines))]
+
+    # Split name from sequence (relaxed phylip: first whitespace-delimited token = name)
+    split_line <- strsplit(trimws(seq_lines), "\\s+")
+    species <- vapply(split_line, `[[`, character(1), 1)
+    seqs    <- vapply(split_line, function(x) paste(x[-1], collapse = ""), character(1))
+
+    # If sequences are empty or length doesn't match, may be interleaved — fall back
+    if (any(nchar(seqs) == 0) || length(seqs) != n_seq) {
+      return(NULL)
+    }
+
+    all_chars   <- paste(seqs, collapse = "")
+    total_chars <- nchar(all_chars)
+    gap_count   <- nchar(gsub("[^\\-]", "", all_chars))
+    miss_count  <- nchar(gsub("[^Xx?]", "", all_chars))
+
+    fully_gapped_cols <- NA_integer_
+    if (n_seq > 0 && nchar(seqs[1]) > 0) {
+      mat <- do.call(rbind, strsplit(seqs, ""))
+      fully_gapped_cols <- sum(apply(mat == "-", 2, all))
+    }
+
+    list(
+      gene              = sub(params$phylip_ext, "", basename(filepath), fixed = TRUE),
+      filepath          = filepath,
+      n_species         = n_seq,
+      aln_length        = aln_len,
+      gap_count         = gap_count,
+      gap_prop          = if (total_chars > 0) gap_count / total_chars else NA_real_,
+      missing_count     = miss_count,
+      missing_prop      = if (total_chars > 0) miss_count / total_chars else NA_real_,
+      fully_gapped_cols = fully_gapped_cols,
+      species_list      = paste(sort(species), collapse = "|")
+    )
+  }, error = function(e) NULL)
+}
+```
+
+## Load all files
+
+```{r load-files, cache=TRUE}
+# Discover files
+fasta_files  <- list.files(params$dir_fasta,  pattern = paste0("\\", params$fasta_ext,  "$"),
+                           full.names = TRUE)
+phylip_files <- list.files(params$dir_phylip, pattern = paste0("\\", params$phylip_ext, "$"),
+                           full.names = TRUE)
+
+cat(sprintf("FASTA  files found : %d\n", length(fasta_files)))
+cat(sprintf("Phylip files found : %d\n", length(phylip_files)))
+
+# Parallel parsing
+cl <- makeCluster(params$n_cores)
+clusterExport(cl, c("params"), envir = environment())
+
+fasta_raw  <- parLapply(cl, fasta_files,  parse_fasta)
+phylip_raw <- parLapply(cl, phylip_files, parse_phylip)
+stopCluster(cl)
+
+# Drop NULLs and convert to data frames
+to_df <- function(lst, set_label) {
+  df <- do.call(rbind, lapply(Filter(Negate(is.null), lst), as.data.frame,
+                              stringsAsFactors = FALSE))
+  df$set <- set_label
+  df
+}
+
+df_fasta  <- to_df(fasta_raw,  params$label_fasta)
+df_phylip <- to_df(phylip_raw, params$label_phylip)
+
+# Extract clean gene name (strip suffix like .Homo_sapiens)
+clean_gene <- function(x) sub("\\..*", "", x)
+df_fasta$gene_id  <- clean_gene(df_fasta$gene)
+df_phylip$gene_id <- clean_gene(df_phylip$gene)
+
+cat(sprintf("\nParsed FASTA  alignments : %d\n", nrow(df_fasta)))
+cat(sprintf("Parsed Phylip alignments : %d\n", nrow(df_phylip)))
+```
+
+---
+
+# 2. Overview
+
+```{r overview}
+fasta_genes  <- unique(df_fasta$gene_id)
+phylip_genes <- unique(df_phylip$gene_id)
+
+n_only_fasta  <- length(setdiff(fasta_genes, phylip_genes))
+n_only_phylip <- length(setdiff(phylip_genes, fasta_genes))
+n_shared      <- length(intersect(fasta_genes, phylip_genes))
+
+overview <- data.frame(
+  Metric = c(
+    paste("Alignments in", params$label_fasta),
+    paste("Alignments in", params$label_phylip),
+    "Genes in both sets",
+    paste("Only in", params$label_fasta),
+    paste("Only in", params$label_phylip)
+  ),
+  Value = c(nrow(df_fasta), nrow(df_phylip), n_shared, n_only_fasta, n_only_phylip)
+)
+
+kable(overview, format = "html", caption = "Set overview") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+```
+
+```{r venn-like-bar}
+bar_data <- data.frame(
+  Category = c("Shared", paste("Only in\n", params$label_fasta),
+                          paste("Only in\n", params$label_phylip)),
+  Count    = c(n_shared, n_only_fasta, n_only_phylip)
+)
+
+ggplot(bar_data, aes(x = Category, y = Count, fill = Category)) +
+  geom_col(width = 0.5, show.legend = FALSE) +
+  geom_text(aes(label = comma(Count)), vjust = -0.4, size = 4) +
+  scale_fill_manual(values = c("#2196F3", "#FF9800", "#4CAF50")) +
+  scale_y_continuous(labels = comma) +
+  labs(title = "Gene set overlap", x = NULL, y = "Number of genes")
+```
+
+---
+
+# 3. Summary Statistics
+
+```{r summary-stats}
+df_all <- bind_rows(df_fasta, df_phylip)
+
+stats_tbl <- df_all %>%
+  group_by(set) %>%
+  summarise(
+    N_alignments         = n(),
+    Median_n_species     = median(n_species, na.rm = TRUE),
+    Mean_n_species       = round(mean(n_species, na.rm = TRUE), 1),
+    SD_n_species         = round(sd(n_species, na.rm = TRUE), 1),
+    Min_n_species        = min(n_species, na.rm = TRUE),
+    Max_n_species        = max(n_species, na.rm = TRUE),
+    Median_aln_length    = median(aln_length, na.rm = TRUE),
+    Mean_aln_length      = round(mean(aln_length, na.rm = TRUE), 0),
+    Median_gap_prop      = round(median(gap_prop, na.rm = TRUE), 4),
+    Mean_gap_prop        = round(mean(gap_prop, na.rm = TRUE), 4),
+    Median_missing_prop  = round(median(missing_prop, na.rm = TRUE), 4),
+    .groups = "drop"
+  )
+
+kable(t(stats_tbl), format = "html", col.names = stats_tbl$set,
+      caption = "Summary statistics per set") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"))
+```
+
+---
+
+# 4. Number of Species per Alignment {.tabset}
+
+## Distribution
+
+```{r species-distribution}
+p1 <- ggplot(df_all, aes(x = n_species, fill = set, colour = set)) +
+  geom_histogram(position = "dodge", binwidth = 1, alpha = 0.7) +
+  scale_fill_manual(values  = c("#2196F3", "#FF9800"),
+                    name    = "Set") +
+  scale_colour_manual(values = c("#1565C0", "#E65100"),
+                      name   = "Set") +
+  labs(title = "Distribution of species per alignment",
+       x = "Number of species", y = "Count")
+
+p2 <- ggplot(df_all, aes(x = set, y = n_species, fill = set)) +
+  geom_violin(alpha = 0.6, draw_quantiles = c(0.25, 0.5, 0.75)) +
+  geom_jitter(width = 0.08, alpha = 0.05, size = 0.4) +
+  scale_fill_manual(values = c("#2196F3", "#FF9800"), guide = "none") +
+  labs(title = "Species count violin plot",
+       x = NULL, y = "Number of species")
+
+p1 / p2
+```
+
+## ECDF
+
+```{r species-ecdf}
+ggplot(df_all, aes(x = n_species, colour = set)) +
+  stat_ecdf(size = 1) +
+  scale_colour_manual(values = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_x_continuous(breaks = pretty_breaks(10)) +
+  labs(title = "ECDF — number of species per alignment",
+       x = "Number of species", y = "Cumulative proportion")
+```
+
+## Species count bins
+
+```{r species-bins}
+df_all %>%
+  mutate(species_bin = cut(n_species,
+                           breaks = c(0, 5, 10, 20, 30, 50, 75, 100, 150, Inf),
+                           labels = c("1-5", "6-10", "11-20", "21-30",
+                                      "31-50", "51-75", "76-100", "101-150", ">150"),
+                           right  = TRUE)) %>%
+  count(set, species_bin, .drop = FALSE) %>%
+  ggplot(aes(x = species_bin, y = n, fill = set)) +
+  geom_col(position = "dodge", alpha = 0.85) +
+  scale_fill_manual(values = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_y_continuous(labels = comma) +
+  labs(title = "Alignments per species-count bin",
+       x = "Number of species", y = "Number of alignments") +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+---
+
+# 5. Alignment Length {.tabset}
+
+## Distribution
+
+```{r length-dist}
+p3 <- ggplot(df_all, aes(x = aln_length, fill = set, colour = set)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values  = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_colour_manual(values = c("#1565C0", "#E65100"), name = "Set") +
+  scale_x_log10(labels = comma) +
+  labs(title = "Alignment length distribution (log scale)",
+       x = "Alignment length (aa)", y = "Density")
+
+p4 <- ggplot(df_all, aes(x = set, y = aln_length, fill = set)) +
+  geom_boxplot(alpha = 0.7, outlier.alpha = 0.2, outlier.size = 0.5) +
+  scale_fill_manual(values = c("#2196F3", "#FF9800"), guide = "none") +
+  scale_y_log10(labels = comma) +
+  labs(title = "Alignment length boxplot (log scale)",
+       x = NULL, y = "Alignment length (aa)")
+
+p3 + p4
+```
+
+## Length ECDF
+
+```{r length-ecdf}
+ggplot(df_all, aes(x = aln_length, colour = set)) +
+  stat_ecdf(size = 1) +
+  scale_x_log10(labels = comma) +
+  scale_colour_manual(values = c("#2196F3", "#FF9800"), name = "Set") +
+  labs(title = "ECDF — alignment length",
+       x = "Alignment length (aa, log scale)", y = "Cumulative proportion")
+```
+
+---
+
+# 6. Gap & Missing Data {.tabset}
+
+## Gap proportion
+
+```{r gap-dist}
+p5 <- ggplot(df_all, aes(x = gap_prop, fill = set, colour = set)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values  = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_colour_manual(values = c("#1565C0", "#E65100"), name = "Set") +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Gap proportion distribution",
+       x = "Gap proportion", y = "Density")
+
+p6 <- ggplot(df_all, aes(x = set, y = gap_prop, fill = set)) +
+  geom_violin(alpha = 0.6, draw_quantiles = c(0.25, 0.5, 0.75)) +
+  scale_fill_manual(values = c("#2196F3", "#FF9800"), guide = "none") +
+  scale_y_continuous(labels = percent) +
+  labs(title = "Gap proportion violin",
+       x = NULL, y = "Gap proportion")
+
+p5 + p6
+```
+
+## Missing data (X/?)
+
+```{r missing-dist}
+ggplot(df_all, aes(x = missing_prop, fill = set, colour = set)) +
+  geom_density(alpha = 0.4) +
+  scale_fill_manual(values  = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_colour_manual(values = c("#1565C0", "#E65100"), name = "Set") +
+  scale_x_continuous(labels = percent) +
+  labs(title = "Missing data (X / ?) proportion distribution",
+       x = "Missing proportion", y = "Density")
+```
+
+## Gap vs species
+
+```{r gap-vs-species}
+ggplot(df_all, aes(x = n_species, y = gap_prop, colour = set)) +
+  geom_point(alpha = 0.25, size = 0.7) +
+  geom_smooth(method = "loess", se = TRUE, size = 1.2) +
+  scale_colour_manual(values = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_y_continuous(labels = percent) +
+  labs(title = "Gap proportion vs. number of species",
+       x = "Number of species", y = "Gap proportion")
+```
+
+## Fully-gapped columns
+
+```{r fully-gapped}
+df_all %>%
+  filter(!is.na(fully_gapped_cols)) %>%
+  ggplot(aes(x = fully_gapped_cols, fill = set)) +
+  geom_histogram(position = "dodge", bins = 40, alpha = 0.7) +
+  scale_fill_manual(values = c("#2196F3", "#FF9800"), name = "Set") +
+  scale_x_continuous(trans = "sqrt") +
+  labs(title = "Fully-gapped columns per alignment (sqrt scale)",
+       x = "Number of fully-gapped columns", y = "Count")
+```
+
+---
+
+# 7. Species Coverage Heatmap
+
+```{r species-coverage, fig.height=8}
+# For each set, compute species presence across all alignments
+species_coverage <- function(df, set_label) {
+  df %>%
+    mutate(sp_vec = strsplit(species_list, "\\|")) %>%
+    unnest(sp_vec) %>%
+    count(sp_vec, name = "n_alignments") %>%
+    mutate(
+      pct_coverage = n_alignments / nrow(df),
+      set          = set_label
+    ) %>%
+    rename(species = sp_vec)
+}
+
+cov_fasta  <- species_coverage(df_fasta,  params$label_fasta)
+cov_phylip <- species_coverage(df_phylip, params$label_phylip)
+cov_all    <- bind_rows(cov_fasta, cov_phylip)
+
+# Top species by total coverage
+top_species <- cov_all %>%
+  group_by(species) %>%
+  summarise(total = sum(n_alignments)) %>%
+  arrange(desc(total)) %>%
+  slice_head(n = 60) %>%
+  pull(species)
+
+cov_all %>%
+  filter(species %in% top_species) %>%
+  ggplot(aes(x = set, y = reorder(species, pct_coverage),
+             fill = pct_coverage)) +
+  geom_tile(colour = "white", size = 0.3) +
+  scale_fill_gradient2(low = "#d32f2f", mid = "#fff9c4", high = "#388e3c",
+                       midpoint = 0.5, labels = percent,
+                       name = "Coverage") +
+  labs(title = "Species coverage (top 60 species by total alignments)",
+       x = "Alignment set", y = "Species") +
+  theme(axis.text.y = element_text(size = 7))
+```
+
+```{r species-coverage-table}
+cov_all %>%
+  pivot_wider(id_cols = species,
+              names_from  = set,
+              values_from = c(n_alignments, pct_coverage),
+              values_fill = 0) %>%
+  arrange(desc(.[[2]])) %>%
+  mutate(across(starts_with("pct"), ~ percent(., accuracy = 0.01))) %>%
+  datatable(
+    caption = "Species coverage per set",
+    filter  = "top",
+    options = list(pageLength = 20, scrollX = TRUE)
+  )
+```
+
+---
+
+# 8. Cross-set Comparison (Shared Genes)
+
+```{r shared-genes}
+df_shared <- inner_join(
+  df_fasta  %>% select(gene_id, n_species_FA  = n_species, len_FA  = aln_length,
+                       gap_FA  = gap_prop, miss_FA = missing_prop),
+  df_phylip %>% select(gene_id, n_species_PHY = n_species, len_PHY = aln_length,
+                       gap_PHY = gap_prop, miss_PHY = missing_prop),
+  by = "gene_id"
+)
+
+cat(sprintf("Shared genes for comparison: %d\n", nrow(df_shared)))
+```
+
+## Species count comparison
+
+```{r compare-species}
+p7 <- ggplot(df_shared, aes(x = n_species_PHY, y = n_species_FA)) +
+  geom_point(alpha = 0.25, size = 0.7, colour = "#455A64") +
+  geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
+  geom_smooth(method = "lm", colour = "#2196F3", se = TRUE) +
+  labs(title = "Species count: Phylip vs FASTA",
+       x = paste("N species —", params$label_phylip),
+       y = paste("N species —", params$label_fasta))
+
+p8 <- df_shared %>%
+  mutate(delta_species = n_species_FA - n_species_PHY) %>%
+  ggplot(aes(x = delta_species)) +
+  geom_histogram(bins = 40, fill = "#78909C", colour = "white") +
+  geom_vline(xintercept = 0, colour = "red", linetype = "dashed") +
+  labs(title = "Delta species count (FASTA − Phylip)",
+       x = "Δ species", y = "Count")
+
+p7 + p8
+```
+
+## Alignment length comparison
+
+```{r compare-length}
+p9 <- ggplot(df_shared, aes(x = len_PHY, y = len_FA)) +
+  geom_point(alpha = 0.25, size = 0.7, colour = "#455A64") +
+  geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
+  geom_smooth(method = "lm", colour = "#FF9800", se = TRUE) +
+  scale_x_log10(labels = comma) +
+  scale_y_log10(labels = comma) +
+  labs(title = "Alignment length: Phylip vs FASTA (log-log)",
+       x = paste("Length —", params$label_phylip),
+       y = paste("Length —", params$label_fasta))
+
+p10 <- df_shared %>%
+  mutate(ratio_len = len_FA / len_PHY) %>%
+  ggplot(aes(x = ratio_len)) +
+  geom_histogram(bins = 50, fill = "#78909C", colour = "white") +
+  geom_vline(xintercept = 1, colour = "red", linetype = "dashed") +
+  scale_x_log10() +
+  labs(title = "Length ratio (FASTA / Phylip, log scale)",
+       x = "Length ratio", y = "Count")
+
+p9 + p10
+```
+
+## Gap proportion comparison
+
+```{r compare-gap}
+ggplot(df_shared, aes(x = gap_PHY, y = gap_FA)) +
+  geom_point(alpha = 0.2, size = 0.7, colour = "#455A64") +
+  geom_abline(slope = 1, intercept = 0, colour = "red", linetype = "dashed") +
+  geom_smooth(method = "loess", colour = "#4CAF50", se = TRUE) +
+  scale_x_continuous(labels = percent) +
+  scale_y_continuous(labels = percent) +
+  labs(title = "Gap proportion: Phylip vs FASTA",
+       x = paste("Gap prop —", params$label_phylip),
+       y = paste("Gap prop —", params$label_fasta))
+```
+
+---
+
+# 9. Outlier Detection {.tabset}
+
+```{r outlier-function}
+flag_outliers <- function(df, col, mult = params$iqr_mult) {
+  x   <- df[[col]]
+  q   <- quantile(x, c(0.25, 0.75), na.rm = TRUE)
+  iqr <- q[2] - q[1]
+  df[[paste0(col, "_outlier")]] <-
+    x < (q[1] - mult * iqr) | x > (q[2] + mult * iqr)
+  df
+}
+
+df_fasta  <- flag_outliers(df_fasta,  "n_species")
+df_fasta  <- flag_outliers(df_fasta,  "aln_length")
+df_fasta  <- flag_outliers(df_fasta,  "gap_prop")
+
+df_phylip <- flag_outliers(df_phylip, "n_species")
+df_phylip <- flag_outliers(df_phylip, "aln_length")
+df_phylip <- flag_outliers(df_phylip, "gap_prop")
+```
+
+## Outlier summary
+
+```{r outlier-summary}
+summarise_outliers <- function(df, label) {
+  data.frame(
+    set              = label,
+    n_species_out    = sum(df$n_species_outlier,  na.rm = TRUE),
+    aln_length_out   = sum(df$aln_length_outlier, na.rm = TRUE),
+    gap_prop_out     = sum(df$gap_prop_outlier,   na.rm = TRUE)
+  )
+}
+
+bind_rows(
+  summarise_outliers(df_fasta,  params$label_fasta),
+  summarise_outliers(df_phylip, params$label_phylip)
+) %>%
+  kable(format = "html",
+        caption = paste0("Outlier counts (IQR×", params$iqr_mult, ")")) %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+```
+
+## Few-species outliers
+
+```{r outlier-low-species}
+bind_rows(df_fasta, df_phylip) %>%
+  group_by(set) %>%
+  slice_min(n_species, n = 20, with_ties = FALSE) %>%
+  arrange(set, n_species) %>%
+  select(set, gene_id, n_species, aln_length, gap_prop) %>%
+  mutate(gap_prop = percent(gap_prop, accuracy = 0.01)) %>%
+  datatable(caption = "20 alignments with fewest species per set",
+            filter = "top",
+            options = list(pageLength = 20, scrollX = TRUE))
+```
+
+## High-gap outliers
+
+```{r outlier-high-gap}
+bind_rows(df_fasta, df_phylip) %>%
+  filter(gap_prop_outlier) %>%
+  arrange(set, desc(gap_prop)) %>%
+  select(set, gene_id, n_species, aln_length, gap_prop, missing_prop) %>%
+  mutate(gap_prop     = percent(gap_prop, accuracy = 0.01),
+         missing_prop = percent(missing_prop, accuracy = 0.01)) %>%
+  datatable(caption = "High-gap outliers",
+            filter = "top",
+            options = list(pageLength = 20, scrollX = TRUE))
+```
+
+## Extreme-length outliers
+
+```{r outlier-length}
+bind_rows(df_fasta, df_phylip) %>%
+  filter(aln_length_outlier) %>%
+  arrange(set, desc(aln_length)) %>%
+  select(set, gene_id, n_species, aln_length, gap_prop) %>%
+  mutate(gap_prop = percent(gap_prop, accuracy = 0.01)) %>%
+  datatable(caption = "Alignment length outliers",
+            filter = "top",
+            options = list(pageLength = 20, scrollX = TRUE))
+```
+
+---
+
+# 10. Genes Unique to Each Set
+
+```{r unique-genes}
+genes_only_fasta  <- setdiff(fasta_genes, phylip_genes)
+genes_only_phylip <- setdiff(phylip_genes, fasta_genes)
+
+cat(sprintf("Genes only in %-20s : %d\n", params$label_fasta,  length(genes_only_fasta)))
+cat(sprintf("Genes only in %-20s : %d\n", params$label_phylip, length(genes_only_phylip)))
+```
+
+```{r unique-genes-tables}
+if (length(genes_only_fasta) > 0) {
+  df_fasta %>%
+    filter(gene_id %in% genes_only_fasta) %>%
+    arrange(gene_id) %>%
+    select(gene_id, n_species, aln_length, gap_prop) %>%
+    mutate(gap_prop = percent(gap_prop, accuracy = 0.01)) %>%
+    datatable(caption = paste("Genes only in", params$label_fasta),
+              filter = "top",
+              options = list(pageLength = 15, scrollX = TRUE))
+}
+```
+
+```{r unique-genes-phylip}
+if (length(genes_only_phylip) > 0) {
+  df_phylip %>%
+    filter(gene_id %in% genes_only_phylip) %>%
+    arrange(gene_id) %>%
+    select(gene_id, n_species, aln_length, gap_prop) %>%
+    mutate(gap_prop = percent(gap_prop, accuracy = 0.01)) %>%
+    datatable(caption = paste("Genes only in", params$label_phylip),
+              filter = "top",
+              options = list(pageLength = 15, scrollX = TRUE))
+}
+```
+
+---
+
+# 11. Full Data Tables {.tabset}
+
+## FASTA set
+
+```{r table-fasta}
+df_fasta %>%
+  arrange(gene_id) %>%
+  select(gene_id, n_species, aln_length, gap_prop, missing_prop,
+         fully_gapped_cols, n_species_outlier, gap_prop_outlier, aln_length_outlier) %>%
+  mutate(
+    gap_prop     = round(gap_prop, 4),
+    missing_prop = round(missing_prop, 4)
+  ) %>%
+  datatable(
+    caption = paste("All alignments —", params$label_fasta),
+    filter  = "top",
+    options = list(pageLength = 25, scrollX = TRUE)
+  )
+```
+
+## Phylip set
+
+```{r table-phylip}
+df_phylip %>%
+  arrange(gene_id) %>%
+  select(gene_id, n_species, aln_length, gap_prop, missing_prop,
+         fully_gapped_cols, n_species_outlier, gap_prop_outlier, aln_length_outlier) %>%
+  mutate(
+    gap_prop     = round(gap_prop, 4),
+    missing_prop = round(missing_prop, 4)
+  ) %>%
+  datatable(
+    caption = paste("All alignments —", params$label_phylip),
+    filter  = "top",
+    options = list(pageLength = 25, scrollX = TRUE)
+  )
+```
+
+## Shared genes comparison
+
+```{r table-shared}
+df_shared %>%
+  mutate(
+    delta_species = n_species_FA - n_species_PHY,
+    ratio_length  = round(len_FA / len_PHY, 3),
+    delta_gap     = round(gap_FA - gap_PHY, 4)
+  ) %>%
+  arrange(gene_id) %>%
+  datatable(
+    caption = "Shared genes — side-by-side comparison",
+    filter  = "top",
+    options = list(pageLength = 25, scrollX = TRUE)
+  )
+```
+
+---
+
+# 12. Session Info
+
+```{r session}
+sessionInfo()
+```

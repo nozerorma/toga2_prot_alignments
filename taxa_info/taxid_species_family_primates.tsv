@@ -1,0 +1,1298 @@
+tax_id	species	family	rank	name_class
+9447	Lemur_catta	Lemuridae	species	scientific name
+9453	Lepilemur_mustelinus	Lepilemuridae	species	scientific name
+9455	Lemur_macaco_variegatus	Lemuridae	species	synonym
+9455	Lemur_variegatus	Lemuridae	species	synonym
+9455	Varecia_variegata	Lemuridae	species	scientific name
+9460	Cheirogaleus_medius	Cheirogaleidae	species	scientific name
+9463	Galago_crassicaudatus	Galagidae	species	synonym
+9463	Otolemur_crassicaudatus	Galagidae	species	scientific name
+9464	Galago_sp.	Galagidae	species	scientific name
+9465	Galago_senegalensis	Galagidae	species	scientific name
+9468	Lemur_tardigradus	Lorisidae	species	synonym
+9468	Loris_tardigradus	Lorisidae	species	scientific name
+9470	Nycticebus_coucang	Lorisidae	species	scientific name
+9470	Tardigradus_coucang	Lorisidae	species	synonym
+9472	Lemur_potto	Lorisidae	species	synonym
+9472	Perodicticus_potto	Lorisidae	species	scientific name
+9473	Perodicticus_edwardsi	Lorisidae	subspecies	synonym
+9473	Perodicticus_potto_edwarsi	Lorisidae	subspecies	scientific name
+9477	Cephalopachus_bancanus	Tarsiidae	species	scientific name
+9477	Tarsius_bancanus	Tarsiidae	species	synonym
+9482	Callithrix_argentata	Cebidae	species	synonym
+9482	Mico_argentatus	Cebidae	species	scientific name
+9482	Simia_argentata	Cebidae	species	synonym
+9483	Callithrix_jacchus	Cebidae	species	scientific name
+9483	Callithrix_jacchus_jacchus	Cebidae	species	synonym
+9483	Simia_jacchus	Cebidae	species	synonym
+9485	Callithrix_sp.	Cebidae	species	scientific name
+9487	Leontocebus_fuscicolis	Cebidae	species	synonym
+9487	Leontocebus_fuscicollis	Cebidae	species	scientific name
+9487	Leontocebus_fuscicollis_(Spix,_1823)	Cebidae	species	synonym
+9487	Midas_fuscicollis	Cebidae	species	synonym
+9487	Saguinus_fuscicollis	Cebidae	species	synonym
+9488	Midas_mystax	Cebidae	species	synonym
+9488	Saguinus_mystax	Cebidae	species	scientific name
+9489	Leontocebus_nigricollis	Cebidae	species	scientific name
+9489	Midas_nigricollis	Cebidae	species	synonym
+9490	Saguinus_oedipus	Cebidae	species	scientific name
+9491	Midas_imperator	Cebidae	species	synonym
+9491	Saguinus_imperator	Cebidae	species	scientific name
+9493	Callithrix_pygmaea	Cebidae	species	synonym
+9493	Callithrix_pygmaea_pygmaea	Cebidae	species	synonym
+9493	Cebuella_pygmaea	Cebidae	species	scientific name
+9493	Cebuella_pygmaea_pygmaea	Cebidae	species	synonym
+9493	Jacchus_pygmaeus	Cebidae	species	synonym
+9495	Callimico_goeldii	Cebidae	species	scientific name
+9495	Midas_goeldii	Cebidae	species	synonym
+9501	Alouatta_sp.	Atelidae	species	scientific name
+9502	Alouatta_caraya	Atelidae	species	scientific name
+9502	Simia_caraya	Atelidae	species	synonym
+9503	Alouatta_seniculus	Atelidae	species	scientific name
+9503	Simia_seniculus	Atelidae	species	synonym
+9505	Aotus_trivirgatus	Aotidae	species	scientific name
+9505	Simia_trivirgata	Aotidae	species	synonym
+9507	Ateles_belzebuth	Atelidae	species	scientific name
+9508	Ateles_fusciceps	Atelidae	species	scientific name
+9508	Ateles_geoffroyi_fusciceps	Atelidae	species	synonym
+9509	Ateles_geoffroyi	Atelidae	species	scientific name
+9510	Ateles_paniscus	Atelidae	species	scientific name
+9510	Simia_paniscus	Atelidae	species	synonym
+9511	Ateles_sp.	Atelidae	species	scientific name
+9514	Cebus_albifrons	Cebidae	species	scientific name
+9514	Simia_albifrons	Cebidae	species	synonym
+9515	Cebus_apella	Cebidae	species	synonym
+9515	Sapajus_apella	Cebidae	species	scientific name
+9515	Simia_apella	Cebidae	species	synonym
+9516	Cebus_capucinus	Cebidae	species	scientific name
+9516	Simia_capucina	Cebidae	species	synonym
+9517	Cebus_sp.	Cebidae	species	scientific name
+9519	Lagothrix_lagothricha	Atelidae	NA	NA
+9519	Lagothrix_lagotricha	Atelidae	species	scientific name
+9519	Lagothrix_lagotricha_lagotricha	Atelidae	species	synonym
+9519	Simia_lagotricha	Atelidae	species	synonym
+9521	Saimiri_sciureus	Cebidae	species	scientific name
+9521	Simia_sciurea	Cebidae	species	synonym
+9523	Callicebus_moloch	Pitheciidae	species	synonym
+9523	Plecturocebus_moloch	Pitheciidae	species	scientific name
+9525	Chiropotes_satanas	Pitheciidae	species	scientific name
+9530	Cercocebus_torquatus	Cercopithecidae	species	scientific name
+9530	Simia_torquata	Cercopithecidae	species	synonym
+9531	Cercocebus_atys	Cercopithecidae	species	scientific name
+9531	Cercocebus_torquatus_atys	Cercopithecidae	species	synonym
+9531	Simia_atys	Cercopithecidae	species	synonym
+9532	Cercocebus_galeritus	Cercopithecidae	species	scientific name
+9534	Cercopithecus_aethiops	Cercopithecidae	species	synonym
+9534	Ceropithecus_aethiops	Cercopithecidae	species	synonym
+9534	Chlorocebus_aethiops	Cercopithecidae	species	scientific name
+9534	Simia_aethiops	Cercopithecidae	species	synonym
+9535	Cercopithecus_cephus	Cercopithecidae	species	scientific name
+9535	Simia_cephus	Cercopithecidae	species	synonym
+9536	Cercopithecus_hamlyni	Cercopithecidae	species	scientific name
+9538	Cercopithecus_patas	Cercopithecidae	species	synonym
+9538	Erythrocebus_patas	Cercopithecidae	species	scientific name
+9538	Simia_patas	Cercopithecidae	species	synonym
+9540	Macaca_arctoides	Cercopithecidae	species	scientific name
+9540	Macaca_speciosa	Cercopithecidae	species	synonym
+9541	Macaca_cynomolgus	Cercopithecidae	species	synonym
+9541	Macaca_fascicularis	Cercopithecidae	species	scientific name
+9541	Macaca_irus	Cercopithecidae	species	synonym
+9541	Simia_fascicularis	Cercopithecidae	species	synonym
+9542	Macaca_fuscata	Cercopithecidae	species	scientific name
+9543	Macaca_fuscata_fuscata	Cercopithecidae	subspecies	scientific name
+9544	Cercopithecus_mulatta	Cercopithecidae	species	synonym
+9544	Macaca_mulatta	Cercopithecidae	species	scientific name
+9545	Macaca_nemestrina	Cercopithecidae	species	scientific name
+9545	Simia_nemestrina	Cercopithecidae	species	synonym
+9546	Macaca_sylvanus	Cercopithecidae	species	scientific name
+9546	Simia_sylvanus	Cercopithecidae	species	synonym
+9548	Cercocebus_radiatus	Cercopithecidae	species	synonym
+9548	Macaca_radiata	Cercopithecidae	species	scientific name
+9549	Macaca_sp.	Cercopithecidae	species	scientific name
+9551	Macaca_assamenses	Cercopithecidae	species	synonym
+9551	Macaca_assamensis	Cercopithecidae	species	scientific name
+9552	Macaca_sinica	Cercopithecidae	species	scientific name
+9552	Simia_sinica	Cercopithecidae	species	synonym
+9555	Anubis_baboon	Cercopithecidae	species	synonym
+9555	Papio_anubis	Cercopithecidae	species	scientific name
+9555	Papio_cynocephalus_anubis	Cercopithecidae	species	synonym
+9555	Papio_doguera	Cercopithecidae	species	synonym
+9555	Papio_hamadryas_anubis	Cercopithecidae	species	synonym
+9555	Papio_hamadryas_doguera	Cercopithecidae	species	synonym
+9555	Simia_anubis	Cercopithecidae	species	synonym
+9556	Papio_cynocephalus	Cercopithecidae	species	scientific name
+9556	Papio_hamadryas_cynocephalus	Cercopithecidae	species	synonym
+9556	Simia_cynocephalus	Cercopithecidae	species	synonym
+9557	Papio_hamadryas	Cercopithecidae	species	scientific name
+9557	Simia_hamadryas	Cercopithecidae	species	synonym
+9561	Mandrillus_sphinx	Cercopithecidae	species	scientific name
+9561	Papio_sphinx	Cercopithecidae	species	synonym
+9561	Simia_sphinx	Cercopithecidae	species	synonym
+9562	Papio_hamadryas_hamadryas	Cercopithecidae	subspecies	scientific name
+9562	Simia_hamadryas_hamadryas	Cercopithecidae	subspecies	synonym
+9565	Macacus_gelada	Cercopithecidae	species	synonym
+9565	Theropithecus_gelada	Cercopithecidae	species	scientific name
+9568	Mandrillus_leucophaeus	Cercopithecidae	species	scientific name
+9568	Papio_leucophaeus	Cercopithecidae	species	synonym
+9568	Simia_leucophaea	Cercopithecidae	species	synonym
+9572	Cebus_polykomos	Cercopithecidae	species	synonym
+9572	Colobus_polykomos	Cercopithecidae	species	scientific name
+9576	Cercopithecidae_gen._sp.	Cercopithecidae	species	scientific name
+9579	Hylobates_agilis	Hylobatidae	species	scientific name
+9580	Homo_lar	Hylobatidae	species	synonym
+9580	Hylobates_lar	Hylobatidae	species	scientific name
+9581	Hylobates_sp.	Hylobatidae	species	scientific name
+9583	Hylobates_agilis_unko	Hylobatidae	subspecies	scientific name
+9586	Hylobates_concolor_siki	Hylobatidae	species	synonym
+9586	Nomascus_leucogenys_siki	Hylobatidae	species	synonym
+9586	Nomascus_siki	Hylobatidae	species	scientific name
+9587	Hylobates_klossii	Hylobatidae	species	scientific name
+9587	Symphalangus_klossii	Hylobatidae	species	synonym
+9588	Hylobates_muelleri	Hylobatidae	species	scientific name
+9589	Hylobates_pileatus	Hylobatidae	species	scientific name
+9590	Hylobates_syndactylus	Hylobatidae	species	synonym
+9590	Simia_syndactyla	Hylobatidae	species	synonym
+9590	Symphalangus_syndactylus	Hylobatidae	species	scientific name
+9593	Gorilla_gorilla	Hominidae	species	scientific name
+9593	Troglodytes_gorilla	Hominidae	species	synonym
+9595	Gorilla_gorilla_gorilla	Hominidae	subspecies	scientific name
+9597	Pan_paniscus	Hominidae	species	scientific name
+9598	Pan_troglodytes	Hominidae	species	scientific name
+9598	Simia_troglodytes	Hominidae	species	synonym
+9600	Pongo_pygmaeus	Hominidae	species	scientific name
+9600	Simia_pygmaeus	Hominidae	species	synonym
+9601	Pongo_abelii	Hominidae	species	scientific name
+9601	Pongo_pygmaeus_abeli	Hominidae	species	synonym
+9601	Pongo_pygmaeus_abelii	Hominidae	species	synonym
+9602	Pongo_pygmaeus_pygmaeus	Hominidae	subspecies	scientific name
+9603	Pongo_sp.	Hominidae	species	scientific name
+9603	Pongo_spp.	Hominidae	species	synonym
+9606	Homo_sapiens	Hominidae	species	scientific name
+13514	Eulemur_coronatus	Lemuridae	species	scientific name
+13514	Lemur_coronatus	Lemuridae	species	synonym
+13515	Eulemur_fulvus	Lemuridae	species	scientific name
+13515	Lemur_fulvus	Lemuridae	species	synonym
+13515	Petterus_fulvus	Lemuridae	species	synonym
+13557	Hapalemur_griseus	Lemuridae	species	scientific name
+27679	Saimiri_boliviensis	Cebidae	species	scientific name
+27680	Eulemur_fulvus_mayottensis	Lemuridae	subspecies	scientific name
+29089	Hylobates_concolor	Hylobatidae	species	synonym
+29089	Nomascus_concolor	Hylobatidae	species	scientific name
+29089	Simia_concolor	Hylobatidae	species	synonym
+30586	Saguinus_midas	Cebidae	species	scientific name
+30586	Simia_midas	Cebidae	species	synonym
+30588	Leontopithecus_rosalia	Cebidae	species	scientific name
+30588	Leontopithecus_rosalia_rosalia	Cebidae	species	synonym
+30589	Alouatta_palliata	Atelidae	species	scientific name
+30589	Mycetes_palliatus	Atelidae	species	synonym
+30590	Alouatta_belzebul	Atelidae	species	scientific name
+30590	Alouatta_nigerrima	Atelidae	species	synonym
+30590	Simia_belzebul	Atelidae	species	synonym
+30591	Aotus_azarae	Aotidae	species	synonym
+30591	Aotus_azarai	Aotidae	species	scientific name
+30591	Simia_azarai	Aotidae	species	synonym
+30592	Callicebus_torquatus	Pitheciidae	species	synonym
+30592	Callitrix_torquata	Pitheciidae	species	synonym
+30592	Callitrix_torquatus	Pitheciidae	species	synonym
+30592	Cheracebus_torquatus	Pitheciidae	species	scientific name
+30594	Brachyteles_arachnoides	Atelidae	species	scientific name
+30594	Simia_arachnoides	Atelidae	species	synonym
+30596	Cacajao_calvus	Pitheciidae	species	scientific name
+30596	Simia_calva	Pitheciidae	species	synonym
+30598	Pithecia_irrorata	Pitheciidae	species	scientific name
+30601	Propithecus_tattersalli	Indriidae	species	scientific name
+30602	Eulemur_macaco	Lemuridae	species	scientific name
+30602	Lemur_macaco	Lemuridae	species	synonym
+30602	Petterus_macaco	Lemuridae	species	synonym
+30603	Eulemur_macaco_macaco	Lemuridae	subspecies	scientific name
+30608	Microcebus_murinus	Cheirogaleidae	species	scientific name
+30609	Galago_moholi	Galagidae	species	scientific name
+30609	Galago_senegalensis_moholi	Galagidae	species	synonym
+30611	Galago_garnetti	Galagidae	species	synonym
+30611	Galago_garnettii	Galagidae	species	synonym
+30611	Otolemur_garnettii	Galagidae	species	scientific name
+30611	Otolicnus_garnettii	Galagidae	species	synonym
+30612	Tarsius_sp.	Tarsiidae	species	scientific name
+31869	Daubentonia_madagascariensis	Daubentoniidae	species	scientific name
+31869	Sciurus_madagascariensis	Daubentoniidae	species	synonym
+33548	Colobus_abyssinicus	Cercopithecidae	species	synonym
+33548	Colobus_guereza	Cercopithecidae	species	scientific name
+34824	Colobus_sp.	Cercopithecidae	species	scientific name
+34825	Propithecus_verreauxi	Indriidae	species	scientific name
+34827	Indri_indri	Indriidae	species	scientific name
+34827	Lemur_indri	Indriidae	species	synonym
+34828	Eulemur_mongoz	Lemuridae	species	scientific name
+34828	Lemur_mongoz	Lemuridae	species	synonym
+34829	Eulemur_rubriventer	Lemuridae	species	scientific name
+34829	Lemur_rubriventer	Lemuridae	species	synonym
+34830	Galago_alleni	Galagidae	species	scientific name
+34830	Galagoides_alleni	Galagidae	species	synonym
+34830	Sciurocheirus_alleni	Galagidae	species	synonym
+36223	Cercopithecus_ascanius	Cercopithecidae	species	scientific name
+36223	Simia_ascanius	Cercopithecidae	species	synonym
+36224	Cercopithecus_diana	Cercopithecidae	species	scientific name
+36224	Simia_diana	Cercopithecidae	species	synonym
+36225	Cercopithecus_mitis	Cercopithecidae	species	scientific name
+36226	Cercopithecus_mona	Cercopithecidae	species	scientific name
+36226	Simoa_mona	Cercopithecidae	species	synonym
+36227	Cercopithecus_neglectus	Cercopithecidae	species	scientific name
+36228	Cercopithecus_nictitans	Cercopithecidae	species	scientific name
+36228	Simia_nictitans	Cercopithecidae	species	synonym
+36229	Papio_hamadryas_ursinus	Cercopithecidae	species	synonym
+36229	Papio_ursinus	Cercopithecidae	species	scientific name
+36229	Simia_ursina	Cercopithecidae	species	synonym
+36231	Cercopithecus_talapoin	Cercopithecidae	species	synonym
+36231	Miopithecus_talapoin	Cercopithecidae	species	scientific name
+36231	Simia_talapoin	Cercopithecidae	species	synonym
+36233	Presbytis_cristata_pyrrhus	Cercopithecidae	subspecies	synonym
+36233	Trachypithecus_auratus_pyrrhus	Cercopithecidae	subspecies	scientific name
+36233	Trachypithecus_cristata_pyrrhus	Cercopithecidae	subspecies	synonym
+36234	Ateles_paniscus_x_Ateles_fusciceps	Atelidae	species	scientific name
+37010	Pan_troglodytes_schweinfurthii	Hominidae	subspecies	scientific name
+37011	Pan_troglodytes_troglodytes	Hominidae	subspecies	scientific name
+37011	Simia_troglodytes_troglodytes	Hominidae	subspecies	synonym
+37012	Pan_troglodytes_verus	Hominidae	subspecies	scientific name
+37293	Aotus_nancymaae	Aotidae	species	scientific name
+37293	Aotus_nancymai	Aotidae	species	synonym
+37294	Cebus_kaapori	Cebidae	species	scientific name
+37295	Cebus_nigrivittatus	Cebidae	species	synonym
+37295	Cebus_olivaceus	Cebidae	species	scientific name
+37588	Midas_bicolor	Cebidae	species	synonym
+37588	Saguinus_bicolor	Cebidae	species	scientific name
+37589	Saguinus_bicolor_bicolor	Cebidae	subspecies	scientific name
+38020	Callitrichinae_sp.	Cebidae	species	scientific name
+38020	marmosets	Cebidae	species	synonym
+39432	Saimiri_boliviensis_boliviensis	Cebidae	subspecies	scientific name
+39582	Propithecus_sp.	Indriidae	species	scientific name
+40322	Eulemur_fulvus_fulvus	Lemuridae	subspecies	scientific name
+40322	Lemur_fulvus_fulvus	Lemuridae	subspecies	synonym
+40843	Macaca_togeanus	Cercopithecidae	species	synonym
+40843	Macaca_tonkeana	Cercopithecidae	species	scientific name
+43147	Aotus_lemurinus	Aotidae	species	scientific name
+43777	Pithecia_pithecia	Pitheciidae	species	scientific name
+43777	Simia_pithecia	Pitheciidae	species	synonym
+43778	Hapale_geoffroyi	Cebidae	species	synonym
+43778	Saguinus_geoffroyi	Cebidae	species	scientific name
+43780	Cercopithecus_larvatus	Cercopithecidae	species	synonym
+43780	Nasalis_larvatus	Cercopithecidae	species	scientific name
+46359	Gorilla_beringei_graueri	Hominidae	subspecies	scientific name
+46359	Gorilla_gorilla_graueri	Hominidae	subspecies	synonym
+47177	Cheirogaleus_major	Cheirogaleidae	species	scientific name
+47178	Eulemur_collaris	Lemuridae	subspecies	synonym
+47178	Eulemur_fulvus_collaris	Lemuridae	subspecies	scientific name
+47180	Microcebus_coquereli	Cheirogaleidae	species	synonym
+47180	Mirza_coquereli	Cheirogaleidae	species	scientific name
+48018	Leontocebus_fuscicollis_fuscicollis	Cebidae	subspecies	scientific name
+48842	Callithrix_emiliae	Cebidae	species	synonym
+48842	Mico_emiliae	Cebidae	species	scientific name
+52231	Callithrix_geoffroyi	Cebidae	species	scientific name
+52231	Callithrix_jacchus_geoffroyi	Cebidae	species	synonym
+52231	Simia_geoffroyi	Cebidae	species	synonym
+52232	Callithrix_humeralifera	Cebidae	species	synonym
+52232	Callithrix_jacchus_humeralifer	Cebidae	species	synonym
+52232	Hapale_humeralifer	Cebidae	species	synonym
+52232	Mico_humeralifer	Cebidae	species	scientific name
+52232	Mico_humeralifera	Cebidae	species	synonym
+54131	Colobus_angolensis	Cercopithecidae	species	scientific name
+54133	Pygathrix_nemaeus	Cercopithecidae	species	scientific name
+54133	Simia_nemaeus	Cercopithecidae	species	synonym
+54135	Allenopithecus_nigroviridis	Cercopithecidae	species	scientific name
+54135	Cercopithecus_nigroviridis	Cercopithecidae	species	synonym
+54137	Semnopithecus_vetulus	Cercopithecidae	species	synonym
+54137	Trachypithecus_vetulus	Cercopithecidae	species	scientific name
+54180	Presbytis_francoisi	Cercopithecidae	species	synonym
+54180	Trachypithecus_francoisi	Cercopithecidae	species	scientific name
+54181	Presbytis_obscurus	Cercopithecidae	species	synonym
+54181	Trachypithecus_obscurus	Cercopithecidae	species	scientific name
+54600	Macaca_nigra	Cercopithecidae	species	scientific name
+54601	Macaca_silenus	Cercopithecidae	species	scientific name
+54601	Simia_silenus	Cercopithecidae	species	synonym
+54602	Macaca_thibetana	Cercopithecidae	species	scientific name
+57175	Aotus_nigriceps	Aotidae	species	scientific name
+57176	Aotus_vociferans	Aotidae	species	scientific name
+57176	Nyctipithecus_vociferans	Aotidae	species	synonym
+57374	Leontopithecus_chrysomelas	Cebidae	species	scientific name
+57374	Leontopithecus_rosalia_chrysomelas	Cebidae	species	synonym
+57374	Midas_chrysomelas	Cebidae	species	synonym
+57375	Callithrix_aurita	Cebidae	species	scientific name
+57375	Callithrix_jacchus_aurita	Cebidae	species	synonym
+57375	Simia_aurita	Cebidae	species	synonym
+57377	Callithrix_mauesi	Cebidae	species	synonym
+57377	Mico_mauesi	Cebidae	species	scientific name
+57378	Callithrix_jacchus_penicillata	Cebidae	species	synonym
+57378	Callithrix_penicillata	Cebidae	species	scientific name
+57378	Simia_penicillata	Cebidae	species	synonym
+58710	Jacchus_chrysopygus	Cebidae	species	synonym
+58710	Leontopithecus_chrysopygus	Cebidae	species	scientific name
+58710	Leontopithecus_rosalia_chrysopygus	Cebidae	species	synonym
+60710	Cercopithecus_aethiops_pygerythrus	Cercopithecidae	species	synonym
+60710	Cercopithecus_pygerythrus	Cercopithecidae	species	synonym
+60710	Chlorocebus_aethiops_pygerythrus	Cercopithecidae	species	synonym
+60710	Chlorocebus_pygerythrus	Cercopithecidae	species	scientific name
+60711	Cercopithecus_aethiops_sabaeus	Cercopithecidae	species	synonym
+60711	Cercopithecus_sabaeus	Cercopithecidae	species	synonym
+60711	Cercopithecus_sabeus	Cercopithecidae	species	synonym
+60711	Chlorocebus_aethiops_sabaeus	Cercopithecidae	species	synonym
+60711	Chlorocebus_aethiops_sabeus	Cercopithecidae	species	synonym
+60711	Chlorocebus_sabaeus	Cercopithecidae	species	scientific name
+60711	Chlorocebus_sabeus	Cercopithecidae	species	synonym
+60711	Simia_sabaea	Cercopithecidae	species	synonym
+60712	Cercopithecus_aethiops_tantalus	Cercopithecidae	species	synonym
+60712	Cercopithecus_tantalus	Cercopithecidae	species	synonym
+60712	Chlorocebus_aethiops_tantalus	Cercopithecidae	species	synonym
+60712	Chlorocebus_tantalus	Cercopithecidae	species	scientific name
+61183	Papio_sp.	Cercopithecidae	species	scientific name
+61618	Presbytis_phayrei	Cercopithecidae	species	synonym
+61618	Trachypithecus_phayrei	Cercopithecidae	species	scientific name
+61621	Pygathrix_bieti	Cercopithecidae	species	synonym
+61621	Rhinopithecus_bieti	Cercopithecidae	species	scientific name
+61622	Pygathrix_roxellana	Cercopithecidae	species	synonym
+61622	Rhinopithecus_roxellana	Cercopithecidae	species	scientific name
+61622	Semnopithecus_roxellana	Cercopithecidae	species	synonym
+61851	Bunopithecus_hoolock	Hylobatidae	species	synonym
+61851	Bunopithecus_hoolock_hoolock	Hylobatidae	species	synonym
+61851	Hoolock_hoolock	Hylobatidae	species	scientific name
+61851	Hoolock_hoolock_hoolock	Hylobatidae	species	synonym
+61851	Hylobates_hoolock	Hylobatidae	species	synonym
+61851	Simia_hoolock	Hylobatidae	species	synonym
+61852	Hylobates_concolor_gabriellae	Hylobatidae	species	synonym
+61852	Hylobates_gabriellae	Hylobatidae	species	synonym
+61852	Nomascus_gabriellae	Hylobatidae	species	scientific name
+61853	Hylobates_concolor_leucogenys	Hylobatidae	species	synonym
+61853	Hylobates_concolor_leucogyneus	Hylobatidae	species	synonym
+61853	Hylobates_leucogenys	Hylobatidae	species	synonym
+61853	Hylobates_leucogenys_leucogenys	Hylobatidae	species	synonym
+61853	Nomascus_leucogenys	Hylobatidae	species	scientific name
+61853	Nomascus_leucogenys_leucogenys	Hylobatidae	species	synonym
+61853	Nomascus_leukogenys	Hylobatidae	species	synonym
+63221	Homo_neanderthalensis	Hominidae	subspecies	synonym
+63221	Homo_sapiens_neanderthalensis	Hominidae	subspecies	scientific name
+66055	Presbytis_senex	Cercopithecidae	species	scientific name
+66055	Simia_senex	Cercopithecidae	species	synonym
+66062	Pygathrix_avunculus	Cercopithecidae	species	synonym
+66062	Rhinopithecus_avunculus	Cercopithecidae	species	scientific name
+66063	Presbytis_johnii	Cercopithecidae	species	synonym
+66063	Semnopithecus_johnii	Cercopithecidae	species	synonym
+66063	Simia_johnii	Cercopithecidae	species	synonym
+66063	Trachypithecus_johnii	Cercopithecidae	species	scientific name
+66265	Saimiri_ustus	Cebidae	species	scientific name
+69491	Lemur_sp.	Lemuridae	species	scientific name
+70699	Monkey_sp.	Cercopithecidae	species	synonym
+70699	Simiiformes_sp.	Cercopithecidae	species	scientific name
+70699	unidentified_monkey	Cercopithecidae	species	synonym
+70814	Callicebus_personatus	Pitheciidae	species	scientific name
+70814	Simia_personata	Pitheciidae	species	synonym
+70825	Cacajao_melanocephalus	Pitheciidae	species	scientific name
+70825	Cacajao_ouakary	Pitheciidae	species	synonym
+70825	Simia_melanocephala	Pitheciidae	species	synonym
+70927	Cacajao_rubicundus	Pitheciidae	species	scientific name
+70928	Saimiri_oerstedii	Cebidae	species	scientific name
+75566	Cercocebus_aterrimus	Cercopithecidae	species	synonym
+75566	Cercopithecus_aterrimus	Cercopithecidae	species	synonym
+75566	Lophocebus_albigena_aterrimus	Cercopithecidae	species	synonym
+75566	Lophocebus_aterrimus	Cercopithecidae	species	scientific name
+75567	Cercocebus_albigena	Cercopithecidae	species	synonym
+75567	Lophocebus_albigena	Cercopithecidae	species	scientific name
+75568	Lophocebus_albigena_albigena	Cercopithecidae	subspecies	scientific name
+75569	Cercocebus_agilis_chrysogaster	Cercopithecidae	species	synonym
+75569	Cercocebus_chrysogaster	Cercopithecidae	species	scientific name
+75569	Cercocebus_galeritus_chrysogaster	Cercopithecidae	species	synonym
+78255	Callicebus_hoffmannsi	Pitheciidae	species	synonym
+78255	Callicebus_hoffmannsi 	Pitheciidae	NA	NA
+78255	Callicebus_hoffmansi	Pitheciidae	species	synonym
+78255	Plecturocebus_hoffmannsi	Pitheciidae	species	scientific name
+78255	Plecturocebus_hoffmansi	Pitheciidae	NA	NA
+78274	Callicebus_personatus_nigrifrons	Pitheciidae	subspecies	scientific name
+78274	Simia_nigrifrons	Pitheciidae	subspecies	synonym
+78275	Callicebus_personatus_personatus	Pitheciidae	subspecies	scientific name
+78354	Saguinus_midas_midas	Cebidae	subspecies	scientific name
+78449	Macaca_cyclopis	Cercopithecidae	species	scientific name
+78451	Presbytis_melalophos	Cercopithecidae	species	scientific name
+78451	Simia_melalophos	Cercopithecidae	species	synonym
+78452	Presbytis_comata	Cercopithecidae	species	scientific name
+78452	Semnopithecus_comatus	Cercopithecidae	species	synonym
+78453	Presbytis_femoralis	Cercopithecidae	species	scientific name
+78454	Saguinus_labiatus	Cebidae	species	scientific name
+78583	Lepidolemur_grandidieri	Lepilemuridae	species	synonym
+78583	Lepilemur_dorsalis	Lepilemuridae	species	scientific name
+78583	Lepilemur_grandidieri	Lepilemuridae	species	synonym
+78583	Lepilemur_mittermeieri	Lepilemuridae	species	synonym
+78584	Lepilemur_septentrionalis	Lepilemuridae	species	scientific name
+78866	Lepilemur_ruficaudatus	Lepilemuridae	species	scientific name
+81572	Hylobates_moloch	Hylobatidae	species	scientific name
+81572	Simia_moloch	Hylobatidae	species	synonym
+81944	Cercocebus_torquatus_torquatus	Cercopithecidae	subspecies	scientific name
+83281	Propithecus_diadema	Indriidae	species	scientific name
+85699	Cacajao_calvus_calvus	Pitheciidae	subspecies	scientific name
+87288	Eulemur_flavifrons	Lemuridae	species	scientific name
+87288	Eulemur_macaco_flavifrons	Lemuridae	species	synonym
+87289	Lemur_varius	Lemuridae	subspecies	synonym
+87289	Varecia_variegata_variegata	Lemuridae	subspecies	scientific name
+88029	Presbytis_entellus	Cercopithecidae	species	synonym
+88029	Semnopithecus_entellus	Cercopithecidae	species	scientific name
+89672	Galago_demidoff	Galagidae	species	synonym
+89672	Galago_demidovii	Galagidae	species	synonym
+89672	Galagoides_demidoff	Galagidae	species	scientific name
+89672	Galagoides_demidovii	Galagidae	species	synonym
+90381	Macaca_brunnescens	Cercopithecidae	species	scientific name
+90382	Macaca_hecki	Cercopithecidae	species	scientific name
+90383	Macaca_maura	Cercopithecidae	species	scientific name
+90383	Macaca_maurus	Cercopithecidae	species	synonym
+90384	Macaca_nigrescens	Cercopithecidae	species	scientific name
+90385	Macaca_ochreata	Cercopithecidae	species	scientific name
+90386	Macaca_fascicularis_philippinensis	Cercopithecidae	subspecies	scientific name
+90387	Macaca_leonina	Cercopithecidae	species	scientific name
+90387	Macaca_nemestrina_leonina	Cercopithecidae	species	synonym
+90388	Macaca_nemestrina_nemestrina	Cercopithecidae	subspecies	scientific name
+100224	Allochrocebus_lhoesti	Cercopithecidae	species	scientific name
+100224	Cercopithecus_lhoesti	Cercopithecidae	species	synonym
+100475	Lepilemur_leucopus	Lepilemuridae	species	scientific name
+100487	Cercopithecus_petaurista	Cercopithecidae	species	scientific name
+100487	Simia_petaurista	Cercopithecidae	species	synonym
+100488	Miopithecus_ogouensis	Cercopithecidae	species	scientific name
+100489	Cercopithecus_mona_mona	Cercopithecidae	subspecies	scientific name
+100489	Simoa_mona_mona	Cercopithecidae	subspecies	synonym
+100754	Saguinus_sp.	Cebidae	species	scientific name
+100936	Cercopithecus_aethiops_vervet	Cercopithecidae	subspecies	synonym
+100936	Chlorocebus_aethiops_vervet	Cercopithecidae	subspecies	scientific name
+100937	Papio_cynocephalus_papio	Cercopithecidae	species	synonym
+100937	Papio_hamadryas_papio	Cercopithecidae	species	synonym
+100937	Papio_papio	Cercopithecidae	species	scientific name
+101278	Nycticebus_intermedius	Lorisidae	species	synonym
+101278	Nycticebus_pygmaeus	Lorisidae	species	synonym
+101278	Xanthonycticebus_pygmaeus	Lorisidae	species	scientific name
+101841	Cercopithecus_aethiops_aethiops	Cercopithecidae	subspecies	synonym
+101841	Chlorocebus_aethiops_aethiops	Cercopithecidae	subspecies	scientific name
+102108	Cercopithecus_pogonias	Cercopithecidae	species	scientific name
+106398	Papio_cynocephalus_cynocephalus	Cercopithecidae	subspecies	scientific name
+106398	Simia_cynocephalus_cynocephalus	Cercopithecidae	subspecies	synonym
+108082	Nycticebus_sp.	Lorisidae	species	scientific name
+111173	Galago_gallarum	Galagidae	species	scientific name
+116962	Callicebus_sp.	Pitheciidae	species	scientific name
+118643	Ateles_belzebuth_chamek	Atelidae	species	synonym
+118643	Ateles_chamek	Atelidae	species	scientific name
+118643	Ateles_chamek_(Humboldt,_1812)	Atelidae	species	synonym
+118643	Ateles_paniscus_chamek	Atelidae	species	synonym
+118643	Simia_chamek	Atelidae	species	synonym
+118644	Ateles_belzebuth_marginatus	Atelidae	subspecies	scientific name
+118644	Simia_marginata	Atelidae	subspecies	synonym
+118647	Ateles_geoffroyi_panamensis	Atelidae	subspecies	scientific name
+118648	Ateles_geoffroyi_vellerosus	Atelidae	subspecies	scientific name
+118649	Ateles_geoffroyi_yucatanensis	Atelidae	subspecies	scientific name
+119628	Ateles_sp._haplotype_Abh9	Atelidae	species	scientific name
+119629	Ateles_sp._haplotype_Abh10	Atelidae	species	scientific name
+119630	Ateles_sp._haplotype_Abh11	Atelidae	species	scientific name
+119631	Ateles_sp._haplotype_Agsubspp._16	Atelidae	species	scientific name
+119632	Ateles_sp._haplotype_Afr19	Atelidae	species	scientific name
+119633	Ateles_sp._haplotype_Afr20	Atelidae	species	scientific name
+119634	Ateles_sp._haplotype_Afr21	Atelidae	species	scientific name
+119638	Ateles_sp._haplotype_Abh19	Atelidae	species	scientific name
+119639	Ateles_sp._haplotype_Agp13	Atelidae	species	scientific name
+119640	Ateles_sp._haplotype_Afr27	Atelidae	species	scientific name
+120088	Aotus_azarae_azarae	Aotidae	subspecies	synonym
+120088	Aotus_azarai_azarai	Aotidae	subspecies	scientific name
+120088	Simia_azarai_azarai	Aotidae	subspecies	synonym
+121123	Alouatta_sara	Atelidae	species	scientific name
+121123	Alouatta_seniculus_sara	Atelidae	species	synonym
+122219	Hapalemur_griseus_griseus	Lemuridae	subspecies	scientific name
+122222	Hapalemur_aureus	Lemuridae	species	scientific name
+122224	Eulemur_albocollaris	Lemuridae	subspecies	synonym
+122224	Eulemur_fulvus_albocollaris	Lemuridae	subspecies	scientific name
+122225	Eulemur_fulvus_sanfordi	Lemuridae	species	synonym
+122225	Eulemur_sanfordi	Lemuridae	species	scientific name
+122225	Lemur_fulvus_sanfordi	Lemuridae	species	synonym
+122229	Propithecus_verreauxi_verreauxi	Indriidae	subspecies	scientific name
+122230	Lepilemur_edwardsi	Lepilemuridae	species	scientific name
+122231	Microcebus_ravelobensis	Cheirogaleidae	species	scientific name
+122232	Microcebus_rufus	Cheirogaleidae	species	scientific name
+122246	Avahi_laniger	Indriidae	species	scientific name
+122388	Leontocebus_tripartitus	Cebidae	species	scientific name
+122388	Midas_tripartitus	Cebidae	species	synonym
+122765	Presbytis_cristata	Cercopithecidae	species	synonym
+122765	Simia_cristata	Cercopithecidae	species	synonym
+122765	Trachypithecus_cristatus	Cercopithecidae	species	scientific name
+126594	Megaladapis_sp.	Lepilemuridae	species	scientific name
+129801	Ateles_belzebuth_hybridus	Atelidae	species	synonym
+129801	Ateles_hybridus	Atelidae	species	scientific name
+132108	Avahi_occidentalis	Indriidae	species	scientific name
+132548	Colobus_guereza_kikuyuensis	Cercopithecidae	subspecies	scientific name
+135486	Galago_matschiei	Galagidae	species	scientific name
+143283	Microcebus_myoxinus	Cheirogaleidae	species	scientific name
+143351	Microcebus_tavaratra	Cheirogaleidae	species	scientific name
+143352	Microcebus_berthae	Cheirogaleidae	species	scientific name
+143353	Microcebus_sambiranensis	Cheirogaleidae	species	scientific name
+143354	Microcebus_griseorufus	Cheirogaleidae	species	scientific name
+147649	Allochrocebus_preussi	Cercopithecidae	species	scientific name
+147649	Cercopithecus_preussi	Cercopithecidae	species	synonym
+147650	Allochrocebus_solatus	Cercopithecidae	species	scientific name
+147650	Cercopithecus_solatus	Cercopithecidae	species	synonym
+150249	Hylobates_sp._TIB-201	Hylobatidae	species	scientific name
+161496	Cercopithecus_erythrogaster	Cercopithecidae	species	scientific name
+163110	Alouatta_stramineus	Atelidae	species	scientific name
+163110	Simia_straminea	Atelidae	species	synonym
+164648	Colobus_badius	Cercopithecidae	species	synonym
+164648	Piliocolobus_badius	Cercopithecidae	species	scientific name
+164648	Procolobus_badius	Cercopithecidae	species	synonym
+164648	Simia_badius	Cercopithecidae	species	synonym
+164650	Trachypithecus_geei	Cercopithecidae	species	scientific name
+164651	Trachypithecus_pileatus	Cercopithecidae	species	scientific name
+167130	Cercopithecus_erythrotis	Cercopithecidae	species	scientific name
+167131	Cercopithecus_cephus_ngottoensis	Cercopithecidae	subspecies	scientific name
+168015	Aotinae_gen._sp.	Cebidae	species	scientific name
+168259	Macaca_maura_x_tonkeana	Cercopithecidae	species	scientific name
+170207	Nasalis_concolor	Cercopithecidae	species	synonym
+170207	Simias_concolor	Cercopithecidae	species	scientific name
+198115	Alouatta_macconnelli	Atelidae	NA	NA
+198627	Chiropotes_albinasus	Pitheciidae	NA	NA
+202457	Plecturocebus_cupreus	Pitheciidae	NA	NA
+208091	Papio_kindae	Cercopithecidae	NA	NA
+210166	Cheracebus_lugens	Pitheciidae	NA	NA
+222416	Trachypithecus_auratus	Cercopithecidae	NA	NA
+230833	Plecturocebus_donacophilus	Pitheciidae	species	scientific name
+244255	Macaca_siberu	Cercopithecidae	NA	NA
+261737	Perodicticus_ibeanus	Lorisidae	NA	NA
+261739	Arctocebus_calabarensis	Lorisidae	NA	NA
+261741	Nycticebus_bengalensis	Lorisidae	NA	NA
+271260	Trachypithecus_germaini	Cercopithecidae	NA	NA
+272115	Presbytis_mitrata	Cercopithecidae	NA	NA
+272121	Trachypithecus_crepusculus	Cercopithecidae	NA	NA
+280163	Chiropotes_israelita	Pitheciidae	NA	NA
+290597	Saguinus_leucopus	Cebidae	species	scientific name
+292213	Aotus_griseimembra	Aotidae	NA	NA
+300163	Loris_lydekkerianus	Lorisidae	NA	NA
+304410	Cercopithecus_lowei	Cercopithecidae	NA	NA
+310352	Pygathrix_nigripes	Cercopithecidae	NA	NA
+339999	Mirza_zaza	Cheirogaleidae	NA	NA
+342401	Lepilemur_ankaranensis	Lepilemuridae	NA	NA
+343908	Microcebus lehilahytsara 	Cheirogaleidae	species	scientific name
+343908	Microcebus mittermeieri	Cheirogaleidae	species	synonym
+356665	Sagouin_niger	Cebidae	species	synonym
+356665	Saguinus_midas_niger	Cebidae	species	synonym
+356665	Saguinus_niger	Cebidae	species	scientific name
+356666	Leontocebus_martinsi	Cebidae	species	synonym
+356666	Saguinus_bicolor_martinsi	Cebidae	species	synonym
+356666	Saguinus_martinsi	Cebidae	species	scientific name
+361674	Aotus_brumbacki	Aotidae	species	scientific name
+371039	Lophocebus_kipunji	Cercopithecidae	species	synonym
+371039	Lopocebus_kipunji	Cercopithecidae	species	synonym
+371039	Rungwecebus_kipunji	Cercopithecidae	species	scientific name
+373030	Colobus_guereza_matschiei	Cercopithecidae	subspecies	scientific name
+373031	Colobus_guereza_caudatu	Cercopithecidae	subspecies	synonym
+373031	Colobus_guereza_caudatus	Cercopithecidae	subspecies	scientific name
+373032	Colobus_abyssinicus_occidentalis	Cercopithecidae	subspecies	synonym
+373032	Colobus_guereza_occidentalis	Cercopithecidae	subspecies	scientific name
+373033	Colobus_verus	Cercopithecidae	species	synonym
+373033	Procolobus_verus	Cercopithecidae	species	scientific name
+378195	Colobus_vellerosus	Cercopithecidae	species	scientific name
+378195	Semnopithecus_vellerosus	Cercopithecidae	species	synonym
+378196	Colobus_vellerosus_x_angolensis	Cercopithecidae	species	scientific name
+379532	Propithecus_coquereli	Indriidae	species	scientific name
+379532	Propithecus_verreauxi_coquereli	Indriidae	species	synonym
+388736	Microcebus_sp._ANT5.1	Cheirogaleidae	species	scientific name
+400023	Lepilemur_sp._hubbardi	Lepilemuridae	species	scientific name
+402239	Avahi_unicolor	Indriidae	species	scientific name
+402244	Avahi_cleesei	Indriidae	species	scientific name
+402888	Macaca_munzala	Cercopithecidae	species	scientific name
+405039	Hylobates_syndactylus_syndactylus	Hylobatidae	subspecies	synonym
+405039	Simia_syndactyla_syndactyla	Hylobatidae	subspecies	synonym
+405039	Symphalangus_syndactylus_syndactylus	Hylobatidae	subspecies	scientific name
+406788	Gorilla_gorilla_diehli	Hominidae	subspecies	scientific name
+412750	Microcebus_bongolavensis	Cheirogaleidae	species	scientific name
+412751	Microcebus_danfossi	Cheirogaleidae	species	scientific name
+412752	Microcebus_lokobensis	Cheirogaleidae	species	scientific name
+412758	Microcebus_sp._Ambongabe	Cheirogaleidae	species	scientific name
+412759	Microcebus_sp._Bora	Cheirogaleidae	species	scientific name
+412760	Microcebus_sp._Mahajamba-Est	Cheirogaleidae	species	scientific name
+412761	Microcebus_sp._Maroakata	Cheirogaleidae	species	scientific name
+413234	Aotus_sp._Aot1	Aotidae	species	scientific name
+415757	Microcebus_mamiratra	Cheirogaleidae	species	scientific name
+415977	Mirza_sp._001y03	Cheirogaleidae	species	scientific name
+418100	Microcebus_sp._Antanosy	Cheirogaleidae	species	scientific name
+419588	Hylobates_sp._ECACC_MLA144	Hylobatidae	species	scientific name
+423449	Nomascus_concolor_jingdongensis	Hylobatidae	subspecies	scientific name
+423450	Nomascus_concolor_furvogaster	Hylobatidae	subspecies	scientific name
+425245	Hylobates_sp._PS-2007	Hylobatidae	species	scientific name
+425246	Papio_sp._PS-2007	Cercopithecidae	species	scientific name
+439030	Macaca_radiata_radiata	Cercopithecidae	subspecies	scientific name
+449501	Tarsius_dentatus	Tarsiidae	species	scientific name
+449501	Tarsius_dianae	Tarsiidae	species	synonym
+449596	Trachypithecus_auratus_mauritius	Cercopithecidae	subspecies	scientific name
+465718	Trachypithecus_laotum	Cercopithecidae	NA	NA
+465719	Trachypithecus_leucocephalus	Cercopithecidae	NA	NA
+475619	Propithecus_coronatus	Indriidae	NA	NA
+499232	Gorilla_beringei	Hominidae	NA	NA
+535896	Cacajao_ayresi	Pitheciidae	NA	NA
+535897	Cacajao_hosomi	Pitheciidae	NA	NA
+543559	Propithecus_edwardsi	Indriidae	NA	NA
+548481	Microcebus_macarthurii	Cheirogaleidae	species	scientific name
+548482	Microcebus_sp._Anjiahely	Cheirogaleidae	species	scientific name
+554167	Varecia_rubra	Lemuridae	species	scientific name
+554167	Varecia_variegata_ruber	Lemuridae	species	synonym
+554167	Varecia_variegata_rubra	Lemuridae	species	synonym
+560240	Miopithecus_talapoin_talapoin	Cercopithecidae	subspecies	scientific name
+568393	Phaner_furcifer_pallescens	Cheirogaleidae	species	synonym
+568393	Phaner_pallescens	Cheirogaleidae	species	scientific name
+580599	Trachypithecus_sp.	Cercopithecidae	species	scientific name
+591933	Piliocolobus_gordonorum	Cercopithecidae	species	scientific name
+591933	Procolobus_badius_gordonorum	Cercopithecidae	species	synonym
+591934	Colobus_rufomitratus	Cercopithecidae	species	synonym
+591934	Piliocolobus_rufomitratus	Cercopithecidae	species	scientific name
+591934	Procolobus_badius_rufomitratus	Cercopithecidae	species	synonym
+591935	Piliocolobus_tholloni	Cercopithecidae	species	scientific name
+591935	Procolobus_badius_tholloni	Cercopithecidae	species	synonym
+591936	Colobus_tephrosceles	Cercopithecidae	species	synonym
+591936	Piliocolobus_tephrosceles	Cercopithecidae	species	scientific name
+591936	Procolobus_badius_tephrosceles	Cercopithecidae	species	synonym
+591936	Procolobus_rufomitratus_tephrosceles	Cercopithecidae	species	synonym
+591937	Colobus_kirkii	Cercopithecidae	species	synonym
+591937	Piliocolobus_kirkii	Cercopithecidae	species	scientific name
+591937	Procolobus_badius_kirkii	Cercopithecidae	species	synonym
+591938	Colobus_foai	Cercopithecidae	species	synonym
+591938	Piliocolobus_badius_oustaleti	Cercopithecidae	species	synonym
+591938	Piliocolobus_foai	Cercopithecidae	species	scientific name
+591938	Procolobus_badius_oustaleti	Cercopithecidae	species	synonym
+591938	Procolobus_badius_parmentieri	Cercopithecidae	species	synonym
+591944	Colobus_pennantii	Cercopithecidae	species	synonym
+591944	Piliocolobus_pennantii	Cercopithecidae	species	scientific name
+591944	Procolobus_badius_pennantii	Cercopithecidae	species	synonym
+591945	Piliocolobus_preussi	Cercopithecidae	species	scientific name
+591945	Procolobus_badius_preussi	Cercopithecidae	species	synonym
+593543	Bunopithecus_hoolock_leuconedys	Hylobatidae	species	synonym
+593543	Hoolock_hoolock_leuconedys	Hylobatidae	species	synonym
+593543	Hoolock_leuconedys	Hylobatidae	species	scientific name
+595220	Pithecia_monachus	Pitheciidae	species	scientific name
+595220	Simia_monacha	Pitheciidae	species	synonym
+614071	Trachypithecus_vetulus_vetulus	Cercopithecidae	subspecies	scientific name
+626367	Chiropotes_albinasus_x_satanas	Pitheciidae	species	scientific name
+630277	Tarsius_lariang	Tarsiidae	species	scientific name
+638937	Lagothrix_sp._CCS-2009a	Atelidae	species	scientific name
+639525	Eulemur_cinereiceps	Lemuridae	species	scientific name
+642591	Tarsius_dentatus_x_lariang	Tarsiidae	species	scientific name
+642591	Tarsius_dentatus_x_Tarsius_lariang	Tarsiidae	species	synonym
+649471	Cebus_apella_cay	Cebidae	species	synonym
+649471	Cebus_apella_paraguayanus	Cebidae	species	synonym
+649471	Cebus_cay	Cebidae	species	synonym
+649471	Sapajus_cay	Cebidae	species	scientific name
+649471	Sapajus_libidinosus_paraguayanus	Cebidae	species	synonym
+658221	Chiropotes_chiropotes	Pitheciidae	species	scientific name
+658221	Chiropotes_sagulatua	Pitheciidae	species	synonym
+658221	Chiropotes_satanas_chiropotes	Pitheciidae	species	synonym
+658221	Simia_chiropotes	Pitheciidae	species	synonym
+658398	Cacajao_calvus_novaesi	Pitheciidae	subspecies	scientific name
+658398	Simia_novaesi	Pitheciidae	subspecies	synonym
+658400	Cacajao_calvus_rubicundus	Pitheciidae	subspecies	scientific name
+662464	Lemur_tarsier	Tarsiidae	species	synonym
+662464	Tarsius_spectrum	Tarsiidae	species	synonym
+662464	Tarsius_tarsier	Tarsiidae	species	scientific name
+662655	Tarsius_sp._FFA-2009a	Tarsiidae	species	scientific name
+662738	Trachypithecus_francoisi_leucocephalus	Cercopithecidae	subspecies	synonym
+662738	Trachypithecus_poliocephalus_leucocephalus	Cercopithecidae	subspecies	scientific name
+666519	Callibela_humilis_(van_Roosmalen,_van_Roosmalen,_Mittermeier,_&_Fonseca,_1998)	Cebidae	species	synonym
+666519	Callibella_humilis	Cebidae	species	synonym
+666519	Callithrix_humilis	Cebidae	species	synonym
+666519	Mico_humilis	Cebidae	species	scientific name
+693712	Pygathrix_cinerea	Cercopithecidae	species	scientific name
+693712	Pygathrix_cinereus	Cercopithecidae	species	synonym
+693712	Pygathrix_nemaeus_cinerea	Cercopithecidae	species	synonym
+693984	Hylobates_hainanus	Hylobatidae	species	synonym
+693984	Nomascus_hainanus	Hylobatidae	species	scientific name
+716684	Nomascus_concolor_concolor	Hylobatidae	subspecies	scientific name
+716685	Nomascus_concolor_lu	Hylobatidae	subspecies	scientific name
+716690	Hylobates_agilis_agilis	Hylobatidae	subspecies	scientific name
+716691	Hylobates_agilis_albibarbis	Hylobatidae	species	synonym
+716691	Hylobates_albibarbis	Hylobatidae	species	scientific name
+716692	Hylobates_muelleri_muelleri	Hylobatidae	subspecies	scientific name
+716694	Hylobates_abbotti	Hylobatidae	subspecies	synonym
+716694	Hylobates_muelleri_abbotti	Hylobatidae	subspecies	scientific name
+716694	Hylobates_muelleri_subsp._abbotti	Hylobatidae	subspecies	synonym
+716695	Hylobates_lar_carpenteri	Hylobatidae	subspecies	scientific name
+716696	Hylobates_lar_entelloides	Hylobatidae	subspecies	scientific name
+716697	Hylobates_lar_lar	Hylobatidae	subspecies	scientific name
+716698	Hylobates_lar_vestitus	Hylobatidae	subspecies	scientific name
+741158	Homo_sapiens_subsp._'Denisova'	Hominidae	subspecies	scientific name
+741158	Homo_sp._Altai	Hominidae	subspecies	synonym
+744437	Trachypithecus_francoisi_x_poliocephalus	Cercopithecidae	species	scientific name
+752538	Cheirogaleus_sibreei	Cheirogaleidae	species	scientific name
+752538	Cheirogaleus_sp._4_LFG-2010	Cheirogaleidae	species	synonym
+752538	Chirogale_sibreei	Cheirogaleidae	species	synonym
+756882	Lepilemur_hubbardi	Lepilemuridae	species	scientific name
+756884	Anthropopithecus_ellioti	Hominidae	subspecies	synonym
+756884	Pan_troglodytes_ellioti	Hominidae	subspecies	scientific name
+756884	Pan_troglodytes_elliotii	Hominidae	subspecies	synonym
+756884	Pan_troglodytes_vellerosus	Hominidae	subspecies	synonym
+764313	Microcebus_sp._DWW-2010a	Cheirogaleidae	species	scientific name
+767355	Lagothrix_lagotricha_lugens	Atelidae	species	synonym
+767355	Lagothrix_lugens	Atelidae	species	scientific name
+767356	Lagothrix_lagotricha_poeppigii	Atelidae	species	synonym
+767356	Lagothrix_poeppigii	Atelidae	species	scientific name
+767357	Lagothrix_cana	Atelidae	species	scientific name
+767357	Lagothrix_lagotricha_cana	Atelidae	species	synonym
+795835	Ateles_geoffroyi_frontatus	Atelidae	subspecies	scientific name
+859983	Eulemur_fulvus_rufus	Lemuridae	species	synonym
+859983	Eulemur_macaco_rufus	Lemuridae	species	synonym
+859983	Eulemur_rufus	Lemuridae	species	scientific name
+859984	Eulemur_rufifrons	Lemuridae	species	scientific name
+864580	Microcebus_arnholdi	Cheirogaleidae	species	scientific name
+864581	Microcebus_margotmarshae	Cheirogaleidae	species	scientific name
+867331	Aotus_azarai_infulatus	Aotidae	subspecies	scientific name
+867331	Aotus_infulatus	Aotidae	subspecies	synonym
+867332	Callicebus_caligatus	Pitheciidae	species	synonym
+867332	Callithrix_caligata	Pitheciidae	species	synonym
+867332	Callithrix_caligatus	Pitheciidae	species	synonym
+867332	Plecturocebus_caligatus	Pitheciidae	species	scientific name
+867333	Callicebus_coimbrai	Pitheciidae	species	scientific name
+867334	Callicebus_nigrifrons	Pitheciidae	species	scientific name
+867334	Callithrix_nigrifrons	Pitheciidae	species	synonym
+867362	Callithrix_argentata_argentata	Cebidae	subspecies	synonym
+867362	Callithrix_argentata_argentatus	Cebidae	subspecies	synonym
+867362	Mico_argentatus_argentatus	Cebidae	subspecies	scientific name
+867363	Callithrix_kuhli	Cebidae	species	synonym
+867363	Callithrix_kuhlii	Cebidae	species	scientific name
+867366	Cebus_apella_nigritus	Cebidae	species	synonym
+867366	Cebus_nigritus	Cebidae	species	synonym
+867366	Sapajus_nigritus	Cebidae	species	scientific name
+867367	Cebus_nigritus_robustus	Cebidae	subspecies	synonym
+867367	Cebus_robustus	Cebidae	subspecies	synonym
+867367	Sapajus_nigritus_robustus	Cebidae	subspecies	scientific name
+867367	Sapajus_robustus	Cebidae	subspecies	synonym
+867370	Cercopithecus_albogularis	Cercopithecidae	species	scientific name
+867370	Cercopithecus_mitis_albogularis	Cercopithecidae	species	synonym
+867370	Simia_albogularis	Cercopithecidae	species	synonym
+867372	Cercopithecus_albogularis_kolbi	Cercopithecidae	subspecies	scientific name
+867372	Cercopithecus_mitis_kolbi	Cercopithecidae	subspecies	synonym
+867373	Cercopithecus_hamlyni_hamlyni	Cercopithecidae	subspecies	scientific name
+867374	Cercopithecus_wolfi_wolfi	Cercopithecidae	subspecies	scientific name
+867375	Cheirogaleus_minusculus	Cheirogaleidae	species	scientific name
+867376	Galago_thomasi	Galagidae	species	synonym
+867376	Galagoides_thomasi	Galagidae	species	scientific name
+867377	Hapalemur_griseus_occidentalis	Lemuridae	species	synonym
+867377	Hapalemur_occidentalis	Lemuridae	species	scientific name
+867380	Saimiri_oerstedii_oerstedii	Cebidae	subspecies	scientific name
+867381	Semnopithecus_entellus_entellus	Cercopithecidae	subspecies	scientific name
+867382	Semnopithecus_entellus_hector	Cercopithecidae	species	synonym
+867382	Semnopithecus_hector	Cercopithecidae	species	scientific name
+867383	Trachypithecus_hatinhensis	Cercopithecidae	species	scientific name
+873066	Saguinus_labiatus_labiatus	Cebidae	subspecies	scientific name
+873067	Mico_melanoleucus	Cebidae	species	synonym
+873067	Saguinus_fuscicollis_melanoleucus	Cebidae	species	synonym
+873067	Saguinus_melanoleucus	Cebidae	species	scientific name
+873068	Saguinus_melanoleucus_melanoleucus	Cebidae	subspecies	scientific name
+873069	Midas_mystax_mystax	Cebidae	subspecies	synonym
+873069	Saguinus_mystax_mystax	Cebidae	subspecies	scientific name
+873070	Leontocebus_nigricollis_nigricollis	Cebidae	subspecies	scientific name
+873073	Saguinus_graellsi	Cebidae	species	scientific name
+881946	Leontocebus_fuscicollis_leucogenys	Cebidae	subspecies	scientific name
+881946	Saguinus_fuscicollis_leucogenys	Cebidae	subspecies	synonym
+881947	Leontocebus_fuscicollis_illigeri	Cebidae	subspecies	scientific name
+881947	Leontocebus_fuscicollis_illigeri	Cebidae	NA	NA
+881947	Leontocebus_illigeri	Cebidae	NA	NA
+881947	Saguinus_fuscicollis_illigeri	Cebidae	subspecies	synonym
+881947	Saguinus_fuscicollis_illigeri	Cebidae	NA	NA
+881949	Leontocebus_fuscicollis_nigrifrons	Cebidae	subspecies	scientific name
+881949	Saguinus_fuscicollis_nigrifrons	Cebidae	subspecies	synonym
+881950	Leontocebus_fuscicollis_lagonotus	Cebidae	subspecies	scientific name
+881950	Saguinus_fuscicollis_lagonotus	Cebidae	subspecies	synonym
+881951	Saguinus_imperator_subgrisescens	Cebidae	subspecies	scientific name
+886957	Lepilemur_ahmansoni	Lepilemuridae	species	scientific name
+886958	Lepilemur_betsileo	Lepilemuridae	species	scientific name
+886959	Lepilemur_fleuretae	Lepilemuridae	species	scientific name
+886960	Lepilemur_grewcocki	Lepilemuridae	species	scientific name
+886960	Lepilemur_manasamody	Lepilemuridae	species	synonym
+886961	Lepilemur_hollandorum	Lepilemuridae	species	scientific name
+886963	Lepilemur_milanoii	Lepilemuridae	species	scientific name
+886964	Lepilemur_petteri	Lepilemuridae	species	scientific name
+886965	Lepilemur_randrianasoloi	Lepilemuridae	species	scientific name
+886966	Lepilemur_scottorum	Lepilemuridae	species	scientific name
+886967	Lepilemur_tymerlachsoni	Lepilemuridae	species	scientific name
+886968	Lepilemur_wrighti	Lepilemuridae	species	scientific name
+905053	Tarsius_sangirensis	Tarsiidae	species	scientific name
+940829	Aotus_sp._SHM-2010	Aotidae	species	scientific name
+942008	Saimiri_oerstedii_citrinellus	Cebidae	subspecies	scientific name
+981131	Tarsius_wallacei	Tarsiidae	species	scientific name
+989338	Propithecus_diadema_perrieri	Indriidae	species	synonym
+989338	Propithecus_perrieri	Indriidae	species	scientific name
+1002694	Aotus_sp._AVB-2011	Aotidae	species	scientific name
+1042121	Trachypithecus_shortridgei	Cercopithecidae	species	scientific name
+1046090	Presbytis_chrysomelas	Cercopithecidae	species	scientific name
+1046091	Presbytis_comata_fredericae	Cercopithecidae	subspecies	scientific name
+1046092	Presbytis_frontata	Cercopithecidae	species	scientific name
+1046092	Semnopithecus_frontatus	Cercopithecidae	species	synonym
+1046093	Presbytis_hosei	Cercopithecidae	species	scientific name
+1046093	Semnopithecus_hosei	Cercopithecidae	species	synonym
+1046094	Presbytis_hosei_hosei	Cercopithecidae	subspecies	scientific name
+1046096	Presbytis_melalophos_melalophos	Cercopithecidae	subspecies	scientific name
+1046098	Presbytis_potenziani	Cercopithecidae	species	scientific name
+1046098	Semnopithecus_potenziani	Cercopithecidae	species	synonym
+1046099	Presbytis_potenziani_potenziani	Cercopithecidae	subspecies	scientific name
+1046101	Presbytis_rubicunda	Cercopithecidae	species	scientific name
+1046102	Presbytis_rubicunda_rubicunda	Cercopithecidae	subspecies	scientific name
+1046103	Presbytis_thomasi	Cercopithecidae	species	scientific name
+1046103	Semnopithecus_thomasi	Cercopithecidae	species	synonym
+1079039	Leontocebus_midas_inustus	Cebidae	species	synonym
+1079039	Saguinus_inustus	Cebidae	species	scientific name
+1090893	Cebus_olivaceus_nigrivittatus	Cebidae	subspecies	scientific name
+1090896	Callithrix_melanura	Cebidae	species	synonym
+1090896	Mico_melanurus	Cebidae	species	scientific name
+1090913	Aotus_sp._MAS-2011	Aotidae	species	scientific name
+1090914	Callimico_sp._MAS-2011	Cebidae	species	scientific name
+1090915	Callicebus_sp._MAS-2011	Pitheciidae	species	scientific name
+1090916	Cebus_sp._MAS-2011	Cebidae	species	scientific name
+1090917	Chiropotes_sp._MAS-2011	Pitheciidae	species	scientific name
+1090918	Chlorocebus_sp._MAS-2011	Cercopithecidae	species	scientific name
+1090919	Saimiri_sp._MAS-2011	Cebidae	species	scientific name
+1112861	Cebus_flavius	Cebidae	species	synonym
+1112861	Sapajus_flavius	Cebidae	species	scientific name
+1112861	Simia_flavia	Cebidae	species	synonym
+1118393	Trachypithecus_poliocephalus_poliocephalus	Cercopithecidae	subspecies	scientific name
+1118394	Trachypithecus_barbei_holotephreus	Cercopithecidae	subspecies	synonym
+1118394	Trachypithecus_phayrei_holotephreus	Cercopithecidae	subspecies	scientific name
+1126382	Cebus_libidinosus	Cebidae	species	synonym
+1126382	Sapajus_libidinosus	Cebidae	species	scientific name
+1127763	Callithrix_rondoni	Cebidae	species	synonym
+1127763	Mico_rondoni	Cebidae	species	scientific name
+1131379	Microcebus_gerpi	Cheirogaleidae	species	scientific name
+1137049	Cercopithecus_diana_roloway	Cercopithecidae	species	synonym
+1137049	Cercopithecus_roloway	Cercopithecidae	species	scientific name
+1137049	Simia_roloway	Cercopithecidae	species	synonym
+1137433	Cercopithecus_erythrogaster_pococki	Cercopithecidae	subspecies	scientific name
+1137433	Cercopithecus_pococki	Cercopithecidae	subspecies	synonym
+1137434	Cercopithecus_erythrotis_erythrotis	Cercopithecidae	subspecies	scientific name
+1137435	Cercopithecus_erythrotis_camerunensis	Cercopithecidae	subspecies	scientific name
+1137444	Cercopithecus_albogularis_albotorquatus	Cercopithecidae	subspecies	scientific name
+1137444	Cercopithecus_albotorquatus	Cercopithecidae	subspecies	synonym
+1137444	Cercopithecus_mitis_albotorquatus	Cercopithecidae	subspecies	synonym
+1137473	Cercopithecus_mitis_boutourlinii	Cercopithecidae	subspecies	scientific name
+1137474	Cercopithecus_doggetti	Cercopithecidae	species	scientific name
+1137474	Cercopithecus_mitis_doggetti	Cercopithecidae	species	synonym
+1137474	Cercopithecus_sibatoi	Cercopithecidae	species	synonym
+1137476	Cercopithecus_albogularis_erythrarchus	Cercopithecidae	subspecies	scientific name
+1137476	Cercopithecus_mitis_erythrarchus	Cercopithecidae	subspecies	synonym
+1137476	Simia_erythrarchus	Cercopithecidae	subspecies	synonym
+1137480	Cercopithecus_mitis_heymansi	Cercopithecidae	subspecies	scientific name
+1137481	Cercopithecus_kandti	Cercopithecidae	species	scientific name
+1137481	Cercopithecus_mitis_kandti	Cercopithecidae	species	synonym
+1137482	Cercopithecus_mitis_mitis	Cercopithecidae	subspecies	scientific name
+1137483	Cercopithecus_albogularis_francescae	Cercopithecidae	subspecies	scientific name
+1137483	Cercopithecus_francescae	Cercopithecidae	subspecies	synonym
+1137483	Cercopithecus_mitis_francescae	Cercopithecidae	subspecies	synonym
+1137484	Cercopithecus_albogularis_labiatus	Cercopithecidae	subspecies	scientific name
+1137484	Cercopithecus_mitis_labiatus	Cercopithecidae	subspecies	synonym
+1137488	Cercopithecus_albogularis_moloneyi	Cercopithecidae	subspecies	scientific name
+1137488	Cercopithecus_mitis_moloneyi	Cercopithecidae	subspecies	synonym
+1137489	Cercopithecus_albogularis_monoides	Cercopithecidae	subspecies	scientific name
+1137489	Cercopithecus_mitis_monoides	Cercopithecidae	subspecies	synonym
+1137489	Cercopithecus_monoides	Cercopithecidae	subspecies	synonym
+1137490	Cercopithecus_mitis_opisthostictus	Cercopithecidae	subspecies	scientific name
+1137491	Cercopithecus_mitis_stuhlmanni	Cercopithecidae	subspecies	scientific name
+1137494	Cercopithecus_nictitans_martini	Cercopithecidae	subspecies	scientific name
+1137495	Cercopithecus_nictitans_nictitans	Cercopithecidae	subspecies	scientific name
+1137495	Simia_nictitans_nictitans	Cercopithecidae	subspecies	synonym
+1137505	Cercopithecus_pogonias_elegans	Cercopithecidae	subspecies	synonym
+1137505	Cercopithecus_wolfi_elegans	Cercopithecidae	subspecies	scientific name
+1137506	Cercopithecus_pogonias_nigripes	Cercopithecidae	subspecies	scientific name
+1137507	Cercopithecus_pogonias_pogonias	Cercopithecidae	subspecies	scientific name
+1137508	Cercopithecus_pogonias_pyrogaster	Cercopithecidae	subspecies	synonym
+1137508	Cercopithecus_wolfi_pyrogaster	Cercopithecidae	subspecies	scientific name
+1137509	Cercopithecus_pogonias_schwarzianus	Cercopithecidae	subspecies	scientific name
+1137511	Cercopithecus_denti	Cercopithecidae	species	scientific name
+1137511	Cercopithecus_pogonias_denti	Cercopithecidae	species	synonym
+1137512	Allochrocebus_preussi_insularis	Cercopithecidae	subspecies	scientific name
+1137512	Cercopithecus_preussi_insularis	Cercopithecidae	subspecies	synonym
+1137512	Cercopithecus_preussi_subsp._insularis	Cercopithecidae	subspecies	synonym
+1137513	Allochrocebus_preussi_preussi	Cercopithecidae	subspecies	scientific name
+1137513	Cercopithecus_preussi_preussi	Cercopithecidae	subspecies	synonym
+1144881	Cercopithecus_sp._WMS-2012	Cercopithecidae	species	scientific name
+1159185	Gorilla_beringei_beringei	Hominidae	subspecies	scientific name
+1159185	Gorilla_gorilla_beringei	Hominidae	subspecies	synonym
+1191211	Cercopithecus_lomamiensis	Cercopithecidae	species	scientific name
+1194332	Pygathrix_cinerea_1_RL-2012	Cercopithecidae	species	scientific name
+1194333	Pygathrix_cinerea_2_RL-2012	Cercopithecidae	species	scientific name
+1194334	Rhinopithecus_bieti_1_RL-2012	Cercopithecidae	species	scientific name
+1194335	Rhinopithecus_bieti_2_RL-2012	Cercopithecidae	species	scientific name
+1194336	Rhinopithecus_strykeri	Cercopithecidae	species	scientific name
+1208733	Semnopithecus_entellus_priam	Cercopithecidae	species	synonym
+1208733	Semnopithecus_priam	Cercopithecidae	species	scientific name
+1208734	Semnopithecus_hypoleucos	Cercopithecidae	species	scientific name
+1214775	Ateles_geoffroyi_ornatus	Atelidae	subspecies	scientific name
+1215360	Macaca_fascicularis_fascicularis	Cercopithecidae	subspecies	scientific name
+1215604	Eulemur_albifrons	Lemuridae	species	scientific name
+1215604	Eulemur_fulvus_albifrons	Lemuridae	species	synonym
+1215604	Eulemur_macaco_albifrons	Lemuridae	species	synonym
+1215604	Lemur_albifrons	Lemuridae	species	synonym
+1215604	Lemur_macaco_albifrons	Lemuridae	species	synonym
+1230481	Ateles_hybridus_hybridus	Atelidae	subspecies	scientific name
+1230482	Aotus_sp._LC-2012	Aotidae	species	scientific name
+1263727	Aotus_lemurinus_zonalis	Aotidae	species	synonym
+1263727	Aotus_zonalis	Aotidae	species	scientific name
+1268362	Prebystis_melamera	Cercopithecidae	species	scientific name
+1268362	Trachypithecus_melamera	Cercopithecidae	species	scientific name
+1268362	Trachypithecus_phayrei_shanicus	Cercopithecidae	subspecies	scientific name
+1284215	Cercopithecus_aethiops_djamdjamensis	Cercopithecidae	species	synonym
+1284215	Chlorocebus_aethiops_djamdjamensis	Cercopithecidae	species	synonym
+1284215	Chlorocebus_djamdjamensis	Cercopithecidae	species	scientific name
+1284216	Chlorocebus_sp._TH-2013	Cercopithecidae	species	scientific name
+1290433	Callicebus_dubius	Pitheciidae	species	scientific name
+1294088	Pan_troglodytes_verus_x_Pan_troglodytes_troglodytes	Hominidae	subspecies	synonym
+1294088	Pan_troglodytes_verus_x_troglodytes	Hominidae	subspecies	scientific name
+1310123	Microcebus_tanosi	Cheirogaleidae	species	scientific name
+1310124	Marohita_mouse_lemur	Cheirogaleidae	species	synonym
+1310124	Microcebus_marohita	Cheirogaleidae	species	scientific name
+1310125	Microcebus_sp._d'Ambre	Cheirogaleidae	species	scientific name
+1313323	Avahi_peyrierasi	Indriidae	species	scientific name
+1313324	Phaner_electromontis	Cheirogaleidae	species	scientific name
+1313324	Phaner_furcifer_electromontis	Cheirogaleidae	species	synonym
+1313325	Phaner_parienti	Cheirogaleidae	species	scientific name
+1328070	Hapalemur_simus	Lemuridae	species	synonym
+1328070	Prolemur_simus	Lemuridae	species	scientific name
+1346251	Callithrix_flaviceps	Cebidae	species	scientific name
+1346251	Hapale_flaviceps	Cebidae	species	synonym
+1347729	Alouatta_puruensis	Atelidae	subspecies	synonym
+1347729	Alouatta_seniculus_puruensis	Atelidae	subspecies	scientific name
+1347729	Simia_puruensis	Atelidae	subspecies	synonym
+1411634	Macaca_assamensis_assamensis	Cercopithecidae	subspecies	scientific name
+1417231	Eulemur_albifrons_x_rufifrons	Lemuridae	species	scientific name
+1417236	Eulemur_albifrons_x_cinereiceps	Lemuridae	species	scientific name
+1417236	Eulemur_albifrons_x_Eulemur_cinereiceps	Lemuridae	species	synonym
+1417237	Eulemur_cinereiceps_x_Eulemur_rufifrons	Lemuridae	species	synonym
+1417237	Eulemur_cinereiceps_x_rufifrons	Lemuridae	species	scientific name
+1425170	Homo_heidelbergensis	Hominidae	species	scientific name
+1449913	Macaca_mulatta_lasiota	Cercopithecidae	subspecies	synonym
+1449913	Macaca_mulatta_lasiotus	Cercopithecidae	subspecies	scientific name
+1472258	Chiropotes_sp._ZFMK_2008.244	Pitheciidae	species	scientific name
+1476079	Chlorocebus_aethiops_x_Chlorocebus_djamdjamensis	Cercopithecidae	species	synonym
+1476079	Chlorocebus_aethiops_x_djamdjamensis	Cercopithecidae	species	scientific name
+1476500	Callithrix_jacchus_and_C._penicillata	Cebidae	species	synonym
+1476500	Callithrix_jacchus_x_Callithrix_penicillata	Cebidae	species	synonym
+1476500	Callithrix_jacchus_x_penicillata	Cebidae	species	scientific name
+1487601	Galago_cocos	Galagidae	species	synonym
+1487601	Galagoides_cocos	Galagidae	species	scientific name
+1497546	Ateles_fusciceps_rufiventris	Atelidae	subspecies	scientific name
+1497546	Simia_rufiventris	Atelidae	subspecies	synonym
+1497547	Ateles_geoffroyi_azuerensis	Atelidae	subspecies	scientific name
+1513475	Lemur_jullyi	Lemuridae	species	synonym
+1513475	Pachylemur_jullyi	Lemuridae	species	scientific name
+1513475	Palaeochirogalus_jullyi	Lemuridae	species	synonym
+1513477	Palaeopropithecus_ingens	Palaeopropithecidae	species	scientific name
+1529884	Ateles_marginatus	Atelidae	species	scientific name
+1532888	Cebus_apella_margaritae	Cebidae	subspecies	synonym
+1532888	Sapajus_apella_margaritae	Cebidae	subspecies	scientific name
+1547595	Cebus_apella_macrocephalus	Cebidae	subspecies	synonym
+1547595	Sapajus_apella_macrocephalus	Cebidae	subspecies	scientific name
+1547595	Sapajus_macrocephalus	Cebidae	subspecies	synonym
+1560552	Papio_anubis_x_hamadryas	Cercopithecidae	species	scientific name
+1560552	Papio_anubis_x_Papio_hamadryas	Cercopithecidae	species	synonym
+1560619	Callicebus_purinus	Pitheciidae	species	synonym
+1560619	Callicebus_torquatus_purinus	Pitheciidae	species	synonym
+1560619	Cheracebus_purinus	Pitheciidae	species	scientific name
+1561161	Saimiri_vanzolinii	Cebidae	species	scientific name
+1561164	Saimiri_sp.	Cebidae	species	scientific name
+1569974	Cheirogaleus_lavasoensis	Cheirogaleidae	species	scientific name
+1579530	Cercopithecus_sclateri	Cercopithecidae	species	scientific name
+1592215	Cercocebus_atys_atys	Cercopithecidae	subspecies	scientific name
+1597978	Palaeopropithecus_maximus	Palaeopropithecidae	species	scientific name
+1616038	Nomascus_annamensis	Hylobatidae	species	scientific name
+1618156	Leontocebus_cruzlimai	Cebidae	species	scientific name
+1618156	Saguinus_cruzlimai	Cebidae	species	synonym
+1618156	Saguinus_fuscicollis_cruzlimai	Cebidae	species	synonym
+1618156	Saguinus_fuscicollis_ssp._cruzlimai	Cebidae	species	synonym
+1654737	Macaca_mulatta_brevicaudatus	Cercopithecidae	subspecies	synonym
+1654737	Macaca_mulatta_brevicaudus	Cercopithecidae	subspecies	scientific name
+1738046	Galagoides_zanzibaricus_udzungwensis	Galagidae	subspecies	scientific name
+1738047	Galago_rondoensis	Galagidae	species	synonym
+1738047	Galagoides_rondoensis	Galagidae	species	scientific name
+1738048	Galago_senegalensis_senegalensis	Galagidae	subspecies	scientific name
+1738049	Loris_tardigradus_tardigradus	Lorisidae	subspecies	scientific name
+1738050	Loris_lydekkerianus_lydekkerianus	Lorisidae	subspecies	scientific name
+1738051	Galago_demidoff_murinus	Galagidae	subspecies	synonym
+1738051	Galago_murinus	Galagidae	subspecies	synonym
+1738051	Galagoides_demidoff_murinus	Galagidae	subspecies	scientific name
+1738052	Galago_senegalensis_braccatus	Galagidae	subspecies	scientific name
+1738053	Galagoides_zanzibaricus_zanzibaricus	Galagidae	subspecies	scientific name
+1747270	Macaca_fascicularis_aurea	Cercopithecidae	subspecies	synonym
+1747270	Macaca_fascicularis_aureus	Cercopithecidae	subspecies	scientific name
+1748400	Tarsius_fuscus	Tarsiidae	species	scientific name
+1748402	Tarsius_sp._CD-2015	Tarsiidae	species	scientific name
+1758237	Pithecia_sp.	Pitheciidae	species	scientific name
+1758238	Chiropotes_sp.	Pitheciidae	species	scientific name
+1758239	Callimico_sp.	Cebidae	species	scientific name
+1778600	Semnopithecus_sp.	Cercopithecidae	species	scientific name
+1812036	Callicebus_bernhardi	Pitheciidae	species	synonym
+1812036	Plecturocebus_bernhardi	Pitheciidae	species	scientific name
+1812037	Callicebus_cinerascens	Pitheciidae	species	synonym
+1812037	Plecturocebus_cinerascens	Pitheciidae	species	scientific name
+1812038	Callicebus_miltoni	Pitheciidae	species	synonym
+1812038	Plecturocebus_miltoni	Pitheciidae	species	scientific name
+1812042	Callicebus_brunneus	Pitheciidae	species	synonym
+1812042	Callithrix_brunnea	Pitheciidae	species	synonym
+1812042	Plecturocebus_brunneus	Pitheciidae	species	scientific name
+1812106	Callicebus_medemi	Pitheciidae	species	synonym
+1812106	Callicebus_torquatus_medemi	Pitheciidae	species	synonym
+1812106	Callicebus_torquatus_subsp._Medemi	Pitheciidae	species	synonym
+1812106	Cheracebus_medemi	Pitheciidae	species	scientific name
+1812110	Cheracebus_regulus	Pitheciidae	species	scientific name
+1840579	Presbytis_femoralis_femoralis	Cercopithecidae	subspecies	scientific name
+1840580	Presbytis_femoralis_percura	Cercopithecidae	subspecies	scientific name
+1859147	Rhinopithecus_sp.	Cercopithecidae	species	scientific name
+1861701	Callicebus_caquetensis	Pitheciidae	species	scientific name
+1861701	Plecturocebus_caquetensis	Pitheciidae	species	synonym
+1861702	Callicebus_cupreus_ornatus	Pitheciidae	species	synonym
+1861702	Callicebus_ornatus	Pitheciidae	species	scientific name
+1861704	Callicebus_sp._1_MH-2016	Pitheciidae	species	scientific name
+1861705	Callicebus_sp._2_MH-2016	Pitheciidae	species	scientific name
+1868482	Carlito_syrichta	Tarsiidae	species	scientific name
+1868482	Simia_syrichta	Tarsiidae	species	synonym
+1868482	Tarsius_syrichta	Tarsiidae	species	synonym
+1874197	Sapajus_sp.	Cebidae	species	scientific name
+1885588	Macaca_leucogenys	Cercopithecidae	species	scientific name
+1903316	Chlorocebus_aethiops_x_Chlorocebus_pygerythrus	Cercopithecidae	species	scientific name
+1934190	Hoolock_tianxing	Hylobatidae	species	scientific name
+1934191	Hoolock_leuconedys_x_Hoolock_tianxing	Hylobatidae	species	scientific name
+1945556	Papio_anubis_x_Papio_cynocephalus	Cercopithecidae	species	scientific name
+1945557	Papio_anubis_x_Papio_ursinus	Cercopithecidae	species	scientific name
+1945558	Papio_kindae_x_Papio_cynocephalus	Cercopithecidae	species	scientific name
+1945559	Papio_kindae_x_Papio_ursinus_griseipes	Cercopithecidae	species	scientific name
+1966384	Trachypithecus_mauritius	Cercopithecidae	species	scientific name
+1967450	Ateles_sp._EG-2017	Atelidae	species	scientific name
+1967451	Cebus_sp._1_EG-2017	Cebidae	species	scientific name
+1967452	Cebus_sp._2_EG-2017	Cebidae	species	scientific name
+1967456	Lagothrix_sp._EG-2017	Atelidae	species	scientific name
+1967463	Saguinus_sp._EG-2017	Cebidae	species	scientific name
+1967464	Saimiri_sp._1_EG-2017	Cebidae	species	scientific name
+1967465	Saimiri_sp._2_EG-2017	Cebidae	species	scientific name
+1967466	Saimiri_sp._3_EG-2017	Cebidae	species	scientific name
+1971490	Cephalopachus_bancanus_bancanus	Tarsiidae	subspecies	scientific name
+1985287	Cebus_olivaceus_castaneus	Cebidae	subspecies	scientific name
+1985288	Cebus_unicolor	Cebidae	species	scientific name
+1985289	Cebus_versicolor	Cebidae	species	scientific name
+2008792	Macaca_mulatta_vestita	Cercopithecidae	subspecies	scientific name
+2020906	Nycticebus_coucang_insularis	Lorisidae	subspecies	scientific name
+2023128	Hylobates_sp._OH-2017	Hylobatidae	species	scientific name
+2051901	Pongo_tapanuliensis	Hominidae	species	scientific name
+2093835	Sapajus_sp._9_FD-2018	Cebidae	species	scientific name
+2093836	Sapajus_sp._10_FD-2018	Cebidae	species	scientific name
+2093837	Sapajus_sp._22_FD-2018	Cebidae	species	scientific name
+2093838	Sapajus_sp._M5_FD-2018	Cebidae	species	scientific name
+2093839	Sapajus_sp._M12_FD-2018	Cebidae	species	scientific name
+2093840	Sapajus_sp._M39_FD-2018	Cebidae	species	scientific name
+2170372	Nomascus_gabriellae_x_Nomascus_siki	Hylobatidae	species	scientific name
+2170373	Nomascus_leucogenys_x_Nomascus_siki	Hylobatidae	species	scientific name
+2170374	Nomascus_cf._leucogenys_SSH-2018	Hylobatidae	species	scientific name
+2269071	Chlorocebus_pygerythrus_x_Chlorocebus_aethiops	Cercopithecidae	subspecies	scientific name
+2282232	Chlorocebus_sp._LDS-2018	Cercopithecidae	species	scientific name
+2483760	Microcebus_ganzhorni	Cheirogaleidae	species	scientific name
+2487712	Cheracebus_lucifer	Pitheciidae	species	scientific name
+2487713	Callicebus_vieirai	Pitheciidae	species	synonym
+2487713	Plecturocebus_vieirai	Pitheciidae	species	scientific name
+2487933	Alouatta_palliata_x_Alouatta_pigra	Atelidae	species	scientific name
+2488670	Plecturocebus_grovesi	Pitheciidae	species	scientific name
+2490931	Xenothrix_mcgregori	Pitheciidae	species	scientific name
+2508170	Microcebus_sp._3_GT-2019	Cheirogaleidae	species	scientific name
+2563322	Cheirogaleus_cf._medius_RW-2019	Cheirogaleidae	species	scientific name
+2565305	Lagothrix_flavicauda	Atelidae	species	scientific name
+2565305	Simia_flavicauda	Atelidae	species	synonym
+2565306	Lagothrix_tschudii	Atelidae	species	scientific name
+2567999	Cephalopachus_bancanus_borneanus	Tarsiidae	subspecies	scientific name
+2567999	Tarsius_bancanus_borneanus	Tarsiidae	subspecies	synonym
+2586293	Saguinus_geoffroyi_x_Saguinus_leucopus	Cebidae	species	scientific name
+2586294	Saguinus_oedipus_x_Saguinus_leucopus	Cebidae	species	scientific name
+2592805	Callithrix_intermedia	Cebidae	species	synonym
+2592805	Mico_intermedius	Cebidae	species	scientific name
+2592806	Callithrix_leucippe	Cebidae	species	synonym
+2592806	Mico_leucippe	Cebidae	species	scientific name
+2592807	Callithrix_marcai	Cebidae	species	synonym
+2592807	Mico_marcai	Cebidae	species	scientific name
+2592808	Mico_munduruku	Cebidae	species	scientific name
+2604442	Galago_moholi_cocos	Galagidae	species	synonym
+2604442	Paragalago_cocos	Galagidae	species	scientific name
+2604443	Galago_zanzibaricus	Galagidae	species	synonym
+2604443	Galagoides_zanzibaricus	Galagidae	species	synonym
+2604443	Paragalago_zanzibaricus	Galagidae	species	scientific name
+2650809	Callicebus_sp._n._GD-2019	Pitheciidae	species	scientific name
+2683930	Microcebus_sp._south_Manambery	Cheirogaleidae	species	scientific name
+2704455	Chiropotes_sp._CTGAM5663	Pitheciidae	species	scientific name
+2704457	Cacajao_sp._CTGAM5666	Pitheciidae	species	scientific name
+2704458	Pithecia_sp._UFPA_Pit22	Pitheciidae	species	scientific name
+2715852	Cebus_capucinus_imitator	Cebidae	species	synonym
+2715852	Cebus_imitator	Cebidae	species	scientific name
+2735722	Microcebus_sp._JM-2020	Cheirogaleidae	species	scientific name
+2736752	Chiropotes_sp._CTGAM5363	Pitheciidae	species	scientific name
+2746757	Ateles_sp._Ate-1	Atelidae	species	scientific name
+2746758	Ateles_sp._Ate-2	Atelidae	species	scientific name
+2753605	Pongo_pygmaeus_morio	Hominidae	subspecies	scientific name
+2753606	Pongo_pygmaeus_wurmbii	Hominidae	subspecies	scientific name
+2765886	Callithrix_sp._1_JM-2020	Cebidae	species	scientific name
+2765887	Callithrix_sp._2_JM-2020	Cebidae	species	scientific name
+2765888	Callithrix_sp._3_JM-2020	Cebidae	species	scientific name
+2765889	Callithrix_sp._4_JM-2020	Cebidae	species	scientific name
+2765890	Callithrix_sp._5_JM-2020	Cebidae	species	scientific name
+2765891	Callithrix_sp._6_JM-2020	Cebidae	species	scientific name
+2765892	Callithrix_sp._7_JM-2020	Cebidae	species	scientific name
+2765893	Callithrix_sp._8_JM-2020	Cebidae	species	scientific name
+2765894	Callithrix_sp._9_JM-2020	Cebidae	species	scientific name
+2765895	Callithrix_sp._10_JM-2020	Cebidae	species	scientific name
+2765896	Callithrix_sp._11_JM-2020	Cebidae	species	scientific name
+2765897	Callithrix_sp._12_JM-2020	Cebidae	species	scientific name
+2765898	Callithrix_sp._13_JM-2020	Cebidae	species	scientific name
+2765899	Callithrix_sp._14_JM-2020	Cebidae	species	scientific name
+2765900	Callithrix_sp._15_JM-2020	Cebidae	species	scientific name
+2765901	Callithrix_sp._16_JM-2020	Cebidae	species	scientific name
+2765902	Callithrix_sp._17_JM-2020	Cebidae	species	scientific name
+2765903	Callithrix_sp._18_JM-2020	Cebidae	species	scientific name
+2768844	Nomascus_leucogenys_x_Nomascus_gabriellae	Hylobatidae	species	scientific name
+2768845	Hylobates_agilis_x_Hylobates_albibarbis	Hylobatidae	species	scientific name
+2768846	Hylobates_sp._KM-2020	Hylobatidae	species	scientific name
+2804203	Semnopithecus_schistaceus	Cercopithecidae	species	scientific name
+2805706	Sapajus_sp._Pr035	Cebidae	species	scientific name
+2805936	Semnopithecus_ajax	Cercopithecidae	species	scientific name
+2813599	Homo_sp.	Hominidae	species	scientific name
+2822462	Presbytis_sp._Pres2	Cercopithecidae	species	scientific name
+2826950	Callithrix_pygmaea_niveiventris	Cebidae	species	synonym
+2826950	Cebuella_niveiventris	Cebidae	species	scientific name
+2838830	Macaca_sp._XT-2021	Cercopithecidae	species	scientific name
+2839867	Pithecia_aequatorialis	Pitheciidae	species	scientific name
+2839868	Callicebus_cupreus_discolor	Pitheciidae	species	synonym
+2839868	Callicebus_discolor	Pitheciidae	species	synonym
+2839868	Plecturocebus_discolor	Pitheciidae	species	scientific name
+2841023	Hylobates_lar_x_Hylobates_pileatus	Hylobatidae	species	scientific name
+2841023	Hylobates_pileatus_x_Hylobates_lar	Hylobatidae	species	synonym
+2850016	Mico_schneideri	Cebidae	species	scientific name
+2873328	Callithrix_sp._BJT022	Cebidae	species	scientific name
+2883641	Homo_sapiens_x_Pan_troglodytes_tetraploid_cell_line	Hominidae	species	scientific name
+2905217	Alouatta_discolor	Atelidae	species	scientific name
+2905217	Mycetes_discolor	Atelidae	species	synonym
+2905218	Alouatta_ululata	Atelidae	species	scientific name
+2918756	Saguinus_sp._SMIXSBB	Cebidae	species	scientific name
+2918757	Saguinus_sp._SBBXSMA711	Cebidae	species	scientific name
+2918762	Leontocebus_fuscus	Cebidae	species	scientific name
+2918762	Leontopithecus_fuscus	Cebidae	species	synonym
+2918763	Saguinus_ursulus	Cebidae	species	scientific name
+2918764	Saguinus_labiatus_rufiventer	Cebidae	subspecies	scientific name
+2922388	Hominidae_sp.	Hominidae	species	scientific name
+2925011	Tarsius_pumilus	Tarsiidae	species	scientific name
+2931043	Saguinus_sp._INUSTUS706	Cebidae	species	scientific name
+2931044	Saguinus_sp._SG17	Cebidae	species	scientific name
+2931045	Saguinus_sp._SG19	Cebidae	species	scientific name
+2931046	Saguinus_sp._SMI218	Cebidae	species	scientific name
+2931047	Saguinus_sp._SLEUCALI	Cebidae	species	scientific name
+2931048	Saguinus_sp._SOEDCALI	Cebidae	species	scientific name
+2931049	Saguinus_sp._SW4466	Cebidae	species	scientific name
+2931050	Saguinus_sp._TMDSU	Cebidae	species	scientific name
+2931051	Saguinus_sp._SG26	Cebidae	species	scientific name
+2933639	Nycticebus_coucang_hilleri	Lorisidae	species	synonym
+2933639	Nycticebus_hilleri	Lorisidae	species	scientific name
+2937889	Cacajao_amuna	Pitheciidae	species	scientific name
+2946512	Alouatta_juara	Atelidae	species	scientific name
+2946513	Cacajao_calvus_ucayalii	Pitheciidae	subspecies	scientific name
+2946514	Pithecia_albicans	Pitheciidae	species	scientific name
+2946515	Pithecia_chrysocephala	Pitheciidae	species	scientific name
+2946516	Pithecia_hirsuta	Pitheciidae	species	scientific name
+2946517	Pithecia_mittermeieri	Pitheciidae	species	scientific name
+2946518	Pithecia_pissinatti	Pitheciidae	species	scientific name
+2946518	Pithecia_pissinattii	Pitheciidae	NA	NA
+2946519	Pithecia_vanzolinii	Pitheciidae	species	scientific name
+2946520	Plecturocebus_dubius	Pitheciidae	species	scientific name
+2946521	Saimiri_cassiquiarensis	Cebidae	species	scientific name
+2946522	Saimiri_macrodon	Cebidae	species	scientific name
+2946523	Mico_sp._n._MJ-2022	Cebidae	species	scientific name
+2946524	Pithecia_sp._MJ-2022	Pitheciidae	species	scientific name
+2946525	Saguinus_sp._MJ-2022	Cebidae	species	scientific name
+2952759	Saguinus_sp._SMIRC21	Cebidae	species	scientific name
+2952760	Saguinus_sp._CN232	Cebidae	species	scientific name
+2952761	Saguinus_sp._CN274	Cebidae	species	scientific name
+2952762	Saguinus_sp._CN287	Cebidae	species	scientific name
+2952763	Saguinus_sp._SMI257	Cebidae	species	scientific name
+2952764	Saguinus_sp._SMI250	Cebidae	species	scientific name
+2952765	Saguinus_sp._SG25	Cebidae	species	scientific name
+2952766	Saguinus_sp._SG15	Cebidae	species	scientific name
+2952767	Saguinus_sp._SG20	Cebidae	species	scientific name
+2952768	Saguinus_sp._SIM_F	Cebidae	species	scientific name
+2952769	Saguinus_sp._INUSTUS723	Cebidae	species	scientific name
+2952770	Saguinus_sp._INUSTUS708	Cebidae	species	scientific name
+2952771	Saguinus_sp._SMI1278	Cebidae	species	scientific name
+2952796	Saguinus_sp._CTGA163	Cebidae	species	scientific name
+2952797	Saguinus_sp._SBB1000	Cebidae	species	scientific name
+2952798	Saguinus_sp._SBB1115	Cebidae	species	scientific name
+2952799	Saguinus_sp._SMA57	Cebidae	species	scientific name
+2952800	Saguinus_sp._SMAR567	Cebidae	species	scientific name
+2959300	Cercopithecus_sp._T2598	Cercopithecidae	species	scientific name
+2959301	Cercopithecus_sp._T2619	Cercopithecidae	species	scientific name
+2959302	Cercopithecus_sp._T1713	Cercopithecidae	species	scientific name
+2959303	Cercopithecus_sp._T1676	Cercopithecidae	species	scientific name
+2959304	Cercopithecus_sp._T1714	Cercopithecidae	species	scientific name
+2959305	Cercopithecus_sp._T2601	Cercopithecidae	species	scientific name
+2959306	Cercopithecus_sp._T2632	Cercopithecidae	species	scientific name
+2959307	Cercopithecus_sp._T2681	Cercopithecidae	species	scientific name
+2959308	Cercopithecus_sp._T2688	Cercopithecidae	species	scientific name
+2959309	Cercopithecus_sp._T2690	Cercopithecidae	species	scientific name
+2959310	Cercopithecus_sp._T2689	Cercopithecidae	species	scientific name
+2959311	Cercopithecus_sp._T2647	Cercopithecidae	species	scientific name
+2959312	Cercopithecus_sp._T2682	Cercopithecidae	species	scientific name
+2959313	Cercopithecus_sp._T2685	Cercopithecidae	species	scientific name
+2959324	Cercocebus_sp._Y45	Cercopithecidae	species	scientific name
+2959325	Cercopithecus_sp._T2610	Cercopithecidae	species	scientific name
+2959326	Cercopithecus_sp._T2649	Cercopithecidae	species	scientific name
+2959327	Cercopithecus_sp._Y36	Cercopithecidae	species	scientific name
+2959328	Cercopithecus_sp._Y40	Cercopithecidae	species	scientific name
+2959329	Cercopithecus_sp._T2665	Cercopithecidae	species	scientific name
+2959330	Cercopithecus_sp._T2648	Cercopithecidae	species	scientific name
+2959331	Cercopithecus_sp._T2678	Cercopithecidae	species	scientific name
+2979364	Saguinus_mystax_pileatus	Cebidae	subspecies	scientific name
+2979365	Saguinus_mystax_pluto	Cebidae	subspecies	scientific name
+2979366	Saguinus_sp._k_TH-2022	Cebidae	species	scientific name
+3016450	Macaca_fascicularis_x_Macaca_mulatta	Cercopithecidae	species	scientific name
+3030686	Nycticebus_borneanus	Lorisidae	species	scientific name
+3030687	Nycticebus_kayan	Lorisidae	species	scientific name
+3030689	Xanthonycticebus_sp._i_MB-2023	Lorisidae	species	scientific name
+3043103	Allocebus_trichotis	Cheirogaleidae	species	synonym
+3043103	Allocebus_trichotus	Cheirogaleidae	species	scientific name
+3043103	Cheirogaleus_trichotis	Cheirogaleidae	species	synonym
+3043104	Galago_granti	Galagidae	species	synonym
+3043104	Galago_senegalensis_granti	Galagidae	species	synonym
+3043104	Galagoides_granti	Galagidae	species	synonym
+3043104	Galagoides_zanzibaricus_granti	Galagidae	species	synonym
+3043104	Paragalago_granti	Galagidae	species	scientific name
+3043105	Avahi_betsileo	Indriidae	species	scientific name
+3043106	Cheirogaleus_shethi	Cheirogaleidae	species	scientific name
+3043107	Microcebus_boraha	Cheirogaleidae	species	scientific name
+3043108	Microcebus_manitatra	Cheirogaleidae	species	scientific name
+3043109	Cheirogaleus_andysabini	Cheirogaleidae	species	scientific name
+3043110	Hapalemur_gilberti	Lemuridae	species	scientific name
+3043111	Cheirogaleus_grovesi	Cheirogaleidae	species	scientific name
+3043112	Hapalemur_griseus_meridionalis	Lemuridae	species	synonym
+3043112	Hapalemur_meridionalis	Lemuridae	species	scientific name
+3061928	Avahi_meridionalis	Indriidae	species	scientific name
+3074498	Cercocebus_atys_lunulatus	Cercopithecidae	species	synonym
+3074498	Cercocebus_lunulatus	Cercopithecidae	species	scientific name
+3074498	Cercocebus_torquatus_lunulatus	Cercopithecidae	species	synonym
+3074504	Papionini_sp.	Cercopithecidae	species	scientific name
+3092528	Propithecus_sp._m_MH-2023	Indriidae	species	scientific name
+3104633	Saguinus_martinsi_ochraceus	Cebidae	subspecies	scientific name
+3128532	Cebus_castaneus	Cebidae	species	scientific name
+3134011	Chiropotes_chiropotes_sagulata	Pitheciidae	species	synonym
+3134011	Chiropotes_sagulatus	Pitheciidae	species	scientific name
+3317177	Cebus_aequatorialis	Cebidae	species	scientific name
+3369779	Cercopithecus_dryas	Cercopithecidae	species	synonym
+3369779	Chlorocebus_dryas	Cercopithecidae	species	scientific name
+3370048	Hapalemur_alaotrensis	Lemuridae	species	scientific name
+3370048	Hapalemur_griseus_alaotrensis	Lemuridae	species	synonym
+3370097	Hylobates_funereus	Hylobatidae	species	scientific name
+3370097	Hylobates_muelleri_funereus	Hylobatidae	species	synonym
+3370157	Lepilemur_sahamalaza	Lepilemuridae	species	scientific name
+3370157	Lepilemur_sahamalazensis	Lepilemuridae	species	synonym
+3370242	Callithrix_chrysoleuca	Cebidae	species	synonym
+3370242	Mico_chrysoleuca	Cebidae	species	synonym
+3370242	Mico_chrysoleucos	Cebidae	species	scientific name
+3370595	Callicebus_oenanthe	Pitheciidae	species	synonym
+3370595	Plecturocebus_oenanthe	Pitheciidae	species	scientific name
+3370601	Callicebus_toppini	Pitheciidae	species	synonym
+3370601	Plecturocebus_toppini	Pitheciidae	species	scientific name
+3370610	Presbytis_bicolor	Cercopithecidae	species	scientific name
+3370610	Presbytis_melalophos_bicolor	Cercopithecidae	species	synonym
+3370616	Presbytis_potenziani_siberu	Cercopithecidae	species	synonym
+3370616	Presbytis_siberu	Cercopithecidae	species	scientific name
+3370617	Presbytis_melalophos_sumatrana	Cercopithecidae	species	synonym
+3370617	Presbytis_melalophos_sumatranus	Cercopithecidae	species	synonym
+3370617	Presbytis_sumatrana	Cercopithecidae	species	scientific name
+3370617	Semnopithecus_sumatranus	Cercopithecidae	species	synonym
+3370761	Midas_weddellii	Cebidae	species	synonym
+3370761	Saguinus_weddelli	Cebidae	species	scientific name

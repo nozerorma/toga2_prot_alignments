@@ -1,0 +1,1844 @@
+---
+title: "Mammals CDS Alignment Quality Report"
+date: today
+format:
+  html:
+    toc: true
+    toc-float: true
+    toc-depth: 3
+    theme: flatly
+    code-fold: true
+    embed-resources: false
+    fig-width: 10
+    fig-height: 6
+  typst:
+    toc: true
+jupyter: python3
+execute:
+  dir: file
+---
+
+```{=html}
+<style>
+.cell-output-display { margin-top: 2.2em; }
+h2, h3, h4 { margin-top: 1.8em; margin-bottom: 1.1em; }
+.nav-tabs   { margin-bottom: 1.4em; }
+</style>
+```
+
+```{python}
+#| label: setup
+#| echo: false
+
+import os, re, sys, pickle, warnings, multiprocessing, sqlite3, importlib.util
+from datetime import datetime
+from pathlib import Path
+
+import numpy  as np
+import pandas as pd
+from scipy.stats import gaussian_kde
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from joblib import Parallel, delayed
+from itables import show
+import itables.options as ito
+
+warnings.filterwarnings("ignore")
+
+# ── Parameters ─────────────────────────────────────────────────────────────────
+DIR_CDS      = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/alignments/Mammals_cds"
+FASTA_EXT    = ".fa"
+METADATA_TSV = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/taxa_info/assemblies_and_species_mammals_merged.tsv"
+SCRIPTS_LOCAL = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/scripts/local"
+TRANSVAR_DIR  = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/scripts/local/transvar"
+CHI2_THRESH  = 0.05
+MIN_SPECIES  = 4
+N_JOBS       = -1
+CACHE_DIR    = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/reports/tmp/mammals/cds_quality_cache"
+PHYLO_NWK    = "/data/samanthafs/scratch/lab_anavarro/mramon/4.Generate_alignments_from_codons/external_phylogenies/SPECIES_TREE/phylacine/phylacine_pruned.rooted.nwk"
+
+# ── Tableau-10 palette ─────────────────────────────────────────────────────────
+T10 = px.colors.qualitative.T10
+COL_RAW    = T10[0]   # blue
+COL_CHI2   = T10[1]   # orange
+COL_DEDUP  = T10[2]   # red
+COL_FINAL  = T10[4]   # green
+PLOTLY_TPL = "plotly_white"
+
+STATUS_ORDER  = ["Chromosome", "Complete Genome", "Scaffold", "Contig", "Zoonomia"]
+STATUS_COLORS = dict(zip(STATUS_ORDER, T10[:len(STATUS_ORDER)]))
+
+TRX_ORDER  = ["ENST", "NM_", "XM_", "NR_", "XR_", "other"]
+TRX_COLORS = dict(zip(TRX_ORDER, T10[:len(TRX_ORDER)]))
+
+# ── Helpers ────────────────────────────────────────────────────────────────────
+def hex_rgba(h, a=0.35):
+    r, g, b = int(h[1:3],16), int(h[3:5],16), int(h[5:7],16)
+    return f"rgba({r},{g},{b},{a})"
+
+def kde_trace(series, color, name, n_pts=300, filled=True):
+    d = series.dropna().values
+    if len(d) < 2: return None
+    kde = gaussian_kde(d, bw_method="scott")
+    x   = np.linspace(d.min(), d.max(), n_pts)
+    return go.Scatter(x=x, y=kde(x), mode="lines", name=name,
+                      line=dict(color=color, width=2),
+                      fill="tozeroy" if filled else None,
+                      fillcolor=hex_rgba(color))
+
+def ecdf_trace(series, color, name):
+    d = series.dropna().sort_values().values
+    return go.Scatter(x=d, y=np.arange(1, len(d)+1)/len(d),
+                      mode="lines", name=name, line=dict(color=color, width=2))
+
+os.makedirs(CACHE_DIR, exist_ok=True)
+ito.style   = "table-layout:auto;width:100%;margin:auto"
+ito.classes = "display compact"
+
+print(f"Python {sys.version.split()[0]}  |  {datetime.now():%Y-%m-%d %H:%M}")
+print(f"CPUs available: {multiprocessing.cpu_count()}  |  N_JOBS={N_JOBS}")
+
+# ── PDF / HTML rendering helpers ──────────────────────────────────────────────
+IS_PDF = os.environ.get("RENDER_FORMAT", "html") == "pdf"
+
+def show_fig(fig, height=None):
+    # Subplot titles are stored as annotations; give them breathing room
+    if fig.layout.annotations:
+        t = fig.layout.margin.t if fig.layout.margin.t else 50
+        fig.update_layout(margin_t=max(t, 90))
+    if IS_PDF:
+        from IPython.display import Image, display
+        display(Image(fig.to_image(format="png", width=1400,
+                                   height=height or 600, scale=2)))
+    else:
+        fig.show()
+
+def show_table(df, caption="", **kwargs):
+    if IS_PDF:
+        from IPython.display import Markdown, display
+        hdr = f"**{caption}**\n\n" if caption else ""
+        try:
+            display(Markdown(hdr + df.to_markdown(index=False)))
+        except Exception:
+            display(Markdown(hdr + df.to_string()))
+    else:
+        from itables import show as _show
+        _show(df, caption=caption, **kwargs)
+```
+
+---
+
+# 1. Data Loading {.tabset}
+
+## CDS Parser
+
+An **ambiguous codon** contains `N`, `-`, or `X` — the same definition as
+`chisq-test.py`.
+
+```{python}
+#| label: cds-parser
+
+_AMBIG = np.array([78, 45, 88], dtype=np.uint8)   # N  -  X  (matches chisq-test.py)
+_GAP   = 45
+
+def parse_cds(filepath: str) -> dict | None:
+    try:
+        names: list[str] = []
+        seqs:  list[str] = []
+        cur:   list[str] = []
+
+        with open(filepath) as fh:
+            for line in fh:
+                if line[0] == ">":
+                    if cur: seqs.append("".join(cur)); cur = []
+                    names.append(line[1:].split()[0])
+                else:
+                    cur.append(line.rstrip("\n\r"))
+            if cur: seqs.append("".join(cur))
+
+        if not names: return None
+
+        aln_nt      = len(seqs[0]) if seqs else 0
+        n_cod_total = aln_nt // 3
+
+        well_v = np.empty(len(seqs), dtype=np.int32)
+        amb_v  = np.empty(len(seqs), dtype=np.int32)
+        for idx, seq in enumerate(seqs):
+            arr = np.frombuffer(seq.encode("ascii"), dtype=np.uint8)
+            nc  = len(arr) // 3
+            n_a = int(np.isin(arr[:nc*3].reshape(nc, 3), _AMBIG).any(axis=1).sum())
+            amb_v[idx]  = n_a
+            well_v[idx] = nc - n_a
+
+        gap_only = 0
+        if n_cod_total > 0:
+            flat = np.frombuffer("".join(seqs).encode("ascii"), dtype=np.uint8)
+            mat  = flat[:len(seqs)*n_cod_total*3].reshape(len(seqs), n_cod_total*3)
+            gap_only = int((mat == _GAP).reshape(len(seqs), n_cod_total, 3)
+                           .all(axis=(0, 2)).sum())
+
+        base  = os.path.basename(filepath)
+        gene  = base[:-len(FASTA_EXT)] if base.endswith(FASTA_EXT) else base
+        m_trx = re.match(r'^([^#]+)', gene)
+        m_gnm = re.search(r'#([^.]+)', gene)
+        transcript_id = m_trx.group(1).rstrip('.') if m_trx else gene
+        gene_name     = m_gnm.group(1)             if m_gnm else gene
+        trx_type = (
+            "ENST" if transcript_id.startswith("ENST") else
+            "NM_"  if transcript_id.startswith("NM_")  else
+            "XM_"  if transcript_id.startswith("XM_")  else
+            "NR_"  if transcript_id.startswith("NR_")  else
+            "XR_"  if transcript_id.startswith("XR_")  else
+            "other"
+        )
+
+        tot_v   = well_v + amb_v
+        tot_all = int(tot_v.sum())
+
+        per_seq = pd.DataFrame({
+            "assembly":     names,
+            "well_codons":  well_v,
+            "amb_codons":   amb_v,
+            "total_codons": tot_v,
+            "amb_prop":     np.where(tot_v > 0, amb_v / tot_v, np.nan),
+        })
+
+        return dict(
+            gene=gene, gene_name=gene_name, transcript_id=transcript_id,
+            trx_type=trx_type, filepath=filepath,
+            n_species=len(names), aln_nt_length=aln_nt,
+            aln_codon_length=n_cod_total,
+            amb_codon_prop=float(amb_v.sum()/tot_all) if tot_all else np.nan,
+            gap_only_codons=gap_only,
+            species_list="|".join(sorted(names)),
+            per_seq=per_seq,
+        )
+    except Exception:
+        return None
+```
+
+## Chi2 implementation
+
+The chi-square test is imported directly from `chisq-test.py` so the report
+always uses the identical logic as the filtering pipeline.
+
+```{python}
+#| label: chi2-import
+
+_chisq_path = os.path.join(SCRIPTS_LOCAL, "chisq-test.py")
+_spec = importlib.util.spec_from_file_location("chisq_test", _chisq_path)
+_chisq_mod  = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_chisq_mod)
+
+print(f"Loaded chi2 implementation from: {_chisq_path}")
+
+def simulate_chi2_gene(per_seq_df: pd.DataFrame, threshold: float) -> pd.DataFrame:
+    """
+    Thin wrapper around chisq_test.chi2test().
+    Adapts column names so the report uses the exact same test as the pipeline.
+    """
+    df_in = (per_seq_df
+        .set_index("assembly")[["well_codons","amb_codons"]]
+        .rename(columns={"well_codons":"well_aligned","amb_codons":"ambiguous"})
+    )
+    chi2_out = _chisq_mod.chi2test(df_in)   # returns Ambiguous_Proportion + p-value
+    result = per_seq_df.copy()
+    result["p_value"] = chi2_out["p-value"].values
+    result["flagged"] = result["p_value"] < threshold
+    return result
+```
+
+## Metadata
+
+```{python}
+#| label: metadata
+
+meta_raw = pd.read_csv(METADATA_TSV, sep="\t", dtype=str)
+
+def _to_int(s):
+    return pd.to_numeric(s.str.replace(",","",regex=False), errors="coerce").astype("Int64")
+
+# Known mammal (and common vertebrate) orders for lineage parsing
+_KNOWN_ORDERS = {
+    "Primates","Rodentia","Carnivora","Chiroptera","Artiodactyla",
+    "Cetartiodactyla","Cetacea","Perissodactyla","Lagomorpha",
+    "Eulipotyphla","Insectivora","Proboscidea","Sirenia","Pilosa",
+    "Cingulata","Didelphimorphia","Monotremata","Diprotodontia",
+    "Polyprotodontia","Scandentia","Dermoptera","Hyracoidea",
+    "Tubulidentata","Pholidota","Macroscelidea","Afrosoricida",
+    "Erinaceomorpha","Soricomorpha","Notoryctemorphia","Microbiotheria",
+}
+
+def _extract_order(lineage):
+    if not isinstance(lineage, str):
+        return "Unknown"
+    for part in [p.strip() for p in lineage.split(";")]:
+        if part.endswith("formes") or part.endswith("iformes"):
+            return part          # bird/reptile orders
+        if part in _KNOWN_ORDERS:
+            return part
+    return "Unknown"
+
+meta = (meta_raw
+    .rename(columns={
+        "Assembly name":                       "assembly",
+        "Species":                             "species",
+        "NCBI assembly status":                "ncbi_status",
+        "Taxonomic Lineage":                   "lineage",
+        "scaffold N50 (bp)":                   "scaffold_n50",
+        "contig N50 (bp)":                     "contig_n50",
+        "No. ancestral genes with intact ORF": "intact_orf",
+    })
+    [["assembly","species","ncbi_status","lineage","scaffold_n50","contig_n50","intact_orf"]]
+    .copy()
+)
+for col in ["scaffold_n50","contig_n50","intact_orf"]:
+    meta[col] = _to_int(meta[col])
+meta["order"] = meta["lineage"].apply(_extract_order)
+meta["status_rank"] = (meta["ncbi_status"]
+    .map({"Complete Genome":0,"Chromosome":0,"Scaffold":1,"Contig":2})
+    .fillna(3).astype(int))
+
+print(f"Metadata: {len(meta):,} records  |  {meta['species'].nunique():,} unique species")
+print(f"Orders found: {meta['order'].value_counts().to_dict()}")
+```
+
+## Load alignments
+
+```{python}
+#| label: load-files
+
+cds_files = sorted(Path(DIR_CDS).glob(f"*{FASTA_EXT}"))
+print(f"CDS files found: {len(cds_files):,}")
+
+_PARSE_CACHE = os.path.join(CACHE_DIR, "valid_parsed.pkl")
+
+if os.path.exists(_PARSE_CACHE):
+    print("[cache] Loading parsed alignments …")
+    with open(_PARSE_CACHE,"rb") as _f: valid = pickle.load(_f)
+else:
+    print(f"Parsing {len(cds_files):,} files with N_JOBS={N_JOBS} …")
+    _t0  = datetime.now()
+    _raw = Parallel(n_jobs=N_JOBS, backend="threading", verbose=0)(
+               delayed(parse_cds)(str(fp)) for fp in cds_files)
+    valid = [x for x in _raw if x is not None]
+    print(f"  done in {(datetime.now()-_t0).seconds}s")
+    with open(_PARSE_CACHE,"wb") as _f:
+        pickle.dump(valid, _f, protocol=pickle.HIGHEST_PROTOCOL)
+
+print(f"Successfully parsed: {len(valid):,} alignments")
+if not valid:
+    raise RuntimeError("No alignments parsed — check DIR_CDS and FASTA_EXT.")
+
+df_aln = pd.DataFrame([{k: x[k] for k in
+    ("gene","gene_name","transcript_id","trx_type",
+     "n_species","aln_codon_length","aln_nt_length",
+     "amb_codon_prop","gap_only_codons")} for x in valid])
+
+df_seq = pd.concat([
+    x["per_seq"].assign(gene=x["gene"], gene_name=x["gene_name"],
+                        transcript_id=x["transcript_id"], trx_type=x["trx_type"])
+    for x in valid
+], ignore_index=True)
+
+print(f"Total sequences : {len(df_seq):,}")
+print(f"Unique assemblies: {df_seq['assembly'].nunique():,}")
+```
+
+---
+
+# 2. Transcript & Gene Structure Analysis {.tabset}
+
+This section analyses **transcript ID types**, **gene-level duplicates**
+(multiple isoforms in the dataset), and **missingness** — which species/genes
+are absent and whether this correlates with genomic location or transcript class.
+
+## Transcript type glossary
+
+```{python}
+#| label: trx-glossary
+
+_glossary = pd.DataFrame({
+    "Prefix": ["ENST","NM_","XM_","NR_","XR_","other"],
+    "Database": ["Ensembl","RefSeq","RefSeq","RefSeq","RefSeq","—"],
+    "Meaning": [
+        "Ensembl protein-coding transcript (hg38); manually curated",
+        "RefSeq experimentally validated mRNA; highest confidence",
+        "RefSeq computationally predicted mRNA; lower confidence",
+        "RefSeq experimentally validated non-coding RNA (⚠ unexpected in CDS dataset)",
+        "RefSeq predicted non-coding RNA (⚠ unexpected in CDS dataset)",
+        "Unrecognised prefix — inspect manually",
+    ],
+    "Expected in CDS": ["✓","✓","~","✗","✗","?"],
+})
+show_table(_glossary, paging=False, searching=False, info=False,
+     caption="Transcript ID prefix legend")
+```
+
+## Transcript type overview
+
+```{python}
+#| label: trx-type-overview
+
+trx_counts = (df_aln
+    .groupby("trx_type")
+    .agg(n_alignments=("gene","count"),
+         median_species=("n_species","median"),
+         median_amb=("amb_codon_prop","median"),
+         median_len=("aln_codon_length","median"))
+    .reset_index()
+)
+
+fig = make_subplots(rows=1, cols=3,
+    subplot_titles=["Alignments per type","Median species per alignment",
+                    "Median ambiguous codon proportion"])
+
+for i, (col, fmt) in enumerate([("n_alignments",",d"),
+                                  ("median_species",",.0f"),
+                                  ("median_amb",".1%")], start=1):
+    fig.add_trace(go.Bar(
+        x=trx_counts["trx_type"], y=trx_counts[col],
+        marker_color=[TRX_COLORS.get(t, T10[5]) for t in trx_counts["trx_type"]],
+        text=trx_counts[col].map(lambda v, f=fmt: format(v,f)),
+        textposition="outside", name=col, showlegend=False), row=1, col=i)
+    if fmt.endswith("%"):
+        fig.update_yaxes(tickformat=".0%", row=1, col=i)
+
+fig.update_layout(height=420, template=PLOTLY_TPL,
+                  title="Alignment and quality metrics by transcript type")
+show_fig(fig)
+
+# Flag unexpected types
+_unexpected = df_aln[df_aln["trx_type"].isin(["NR_","XR_","other"])]
+if not _unexpected.empty:
+    print(f"⚠ {len(_unexpected):,} alignments have unexpected transcript types:")
+    show_table(_unexpected[["gene","transcript_id","trx_type","n_species","amb_codon_prop"]].head(20))
+```
+
+## Gene duplicates & multiple isoforms
+
+A **gene duplicate** here means the same `gene_name` appears in more than one
+alignment file — i.e., multiple transcript isoforms for the same gene were
+included in the dataset.
+
+```{python}
+#| label: gene-duplicates
+
+gene_summary = (df_aln
+    .groupby("gene_name")
+    .agg(
+        n_isoforms       = ("transcript_id","nunique"),
+        isoform_ids      = ("transcript_id", lambda s: ", ".join(sorted(s.unique()[:4]))),
+        trx_types_seen   = ("trx_type",      lambda s: ", ".join(sorted(s.unique()))),
+        median_species   = ("n_species",      "median"),
+        max_species      = ("n_species",      "max"),
+        min_amb          = ("amb_codon_prop",  "min"),
+        max_amb          = ("amb_codon_prop",  "max"),
+        range_amb        = ("amb_codon_prop",  lambda s: s.max()-s.min()),
+    )
+    .reset_index()
+    .sort_values("n_isoforms", ascending=False)
+)
+
+n_multi = (gene_summary["n_isoforms"] > 1).sum()
+print(f"Unique gene names           : {len(gene_summary):,}")
+print(f"Genes with >1 isoform       : {n_multi:,} ({100*n_multi/max(len(gene_summary),1):.1f}%)")
+print(f"Max isoforms for one gene   : {gene_summary['n_isoforms'].max()}")
+if n_multi == 0:
+    print("\nNote: 0 multi-isoform genes is expected. TOGA2 resolves many:1 orthologs "
+          "before generating alignment files, keeping one best-matching transcript per "
+          "reference gene per assembly. Isoform diversity is therefore already collapsed "
+          "upstream of this dataset.")
+
+fig = make_subplots(rows=1, cols=2,
+    subplot_titles=["Isoform count distribution (genes with >1)",
+                    "Ambiguity range across isoforms of the same gene"])
+
+_multi = gene_summary[gene_summary["n_isoforms"] > 1]
+if not _multi.empty:
+    fig.add_trace(go.Histogram(x=_multi["n_isoforms"], nbinsx=30,
+                               marker_color=T10[1], opacity=0.85, name="Genes"),
+                  row=1, col=1)
+    t = kde_trace(_multi["range_amb"], T10[3], "Density")
+    if t: fig.add_trace(t, row=1, col=2)
+
+fig.update_xaxes(title_text="Number of isoforms", row=1, col=1)
+fig.update_yaxes(title_text="Number of genes",    row=1, col=1)
+fig.update_xaxes(title_text="max(amb) − min(amb) across isoforms", row=1, col=2)
+fig.update_yaxes(title_text="Density", row=1, col=2)
+fig.update_layout(height=420, template=PLOTLY_TPL, showlegend=False)
+show_fig(fig)
+
+show_table(gene_summary[gene_summary["n_isoforms"] > 1].head(50).round(4),
+     caption="Genes with multiple isoforms in the dataset (top 50)")
+```
+
+## Quality by isoform rank
+
+For genes with multiple isoforms, compare quality metrics between the
+best (rank 1, lowest ambiguity) and remaining isoforms.
+
+```{python}
+#| label: isoform-rank-quality
+
+_multi_genes = set(gene_summary.loc[gene_summary["n_isoforms"]>1,"gene_name"])
+df_multi = df_aln[df_aln["gene_name"].isin(_multi_genes)].copy()
+
+if df_multi.empty:
+    print("No genes with multiple isoforms — skipping.")
+else:
+    df_multi["iso_rank"] = (df_multi
+        .groupby("gene_name")["amb_codon_prop"]
+        .rank(method="first").astype(int))
+
+    fig = make_subplots(rows=1, cols=3,
+        subplot_titles=["Ambiguous codon proportion",
+                        "Species per alignment",
+                        "Alignment length (codons)"])
+
+    for rank in sorted(df_multi["iso_rank"].unique())[:5]:
+        _d   = df_multi[df_multi["iso_rank"]==rank]
+        col  = T10[rank-1 % len(T10)]
+        name = f"Rank {rank}"
+        for c, (metric, r) in enumerate(
+                [("amb_codon_prop",1),("n_species",2),("aln_codon_length",3)], start=1):
+            fig.add_trace(go.Box(y=_d[metric], name=name, marker_color=col,
+                                 showlegend=(c==1), boxpoints=False),
+                          row=1, col=r)
+
+    fig.update_yaxes(tickformat=".1%", row=1, col=1)
+    fig.update_yaxes(title_text="Ambiguous codon proportion", row=1, col=1)
+    fig.update_yaxes(title_text="Species / alignment",        row=1, col=2)
+    fig.update_yaxes(title_text="Alignment length (codons)",  row=1, col=3)
+    fig.update_layout(height=420, template=PLOTLY_TPL,
+                      legend_title="Isoform rank (1=lowest amb.)",
+                      title="Quality metrics by isoform rank within gene")
+    show_fig(fig)
+```
+
+## Missingness analysis
+
+**Missingness** = fraction of total unique assemblies *absent* from a given
+alignment. High missingness = fewer species have a callable CDS for that gene.
+
+```{python}
+#| label: missingness
+
+total_asm = df_seq["assembly"].nunique()
+total_genes = len(df_aln)
+
+# Per-gene completeness
+df_aln["completeness"] = df_aln["n_species"] / total_asm
+df_aln["missingness"]  = 1 - df_aln["completeness"]
+
+# Per-assembly coverage (already computed later as asm_cov; compute here too)
+asm_cov_miss = (df_seq
+    .groupby("assembly").size().rename("n_genes").reset_index()
+    .merge(meta[["assembly","species","ncbi_status","order"]], on="assembly", how="left")
+    .assign(
+        pct_genes_present = lambda d: d["n_genes"] / total_genes,
+        pct_genes_missing = lambda d: 1 - d["n_genes"] / total_genes,
+        ncbi_status       = lambda d: d["ncbi_status"].fillna("Zoonomia"),
+        order             = lambda d: d["order"].fillna("Unknown"),
+    )
+    .sort_values("pct_genes_missing", ascending=False)
+)
+
+fig = make_subplots(rows=2, cols=2,
+    subplot_titles=[
+        "Gene missingness distribution (fraction of assemblies absent)",
+        "Assembly coverage distribution (fraction of genes present)",
+        "Gene missingness by transcript type",
+        "Assembly coverage by NCBI status",
+    ])
+
+# 1 – gene missingness KDE
+t = kde_trace(df_aln["missingness"], COL_RAW, "Genes")
+if t: fig.add_trace(t, row=1, col=1)
+
+# 2 – assembly coverage KDE
+t = kde_trace(asm_cov_miss["pct_genes_present"], COL_DEDUP, "Assemblies")
+if t: fig.add_trace(t, row=1, col=2)
+
+# 3 – missingness by trx_type (box)
+for tt in TRX_ORDER:
+    _d = df_aln.loc[df_aln["trx_type"]==tt, "missingness"]
+    if len(_d) > 0:
+        fig.add_trace(go.Box(y=_d, name=tt, marker_color=TRX_COLORS.get(tt, T10[5]),
+                             boxpoints=False, showlegend=False), row=2, col=1)
+
+# 4 – coverage by ncbi_status (box)
+for st in STATUS_ORDER:
+    _d = asm_cov_miss.loc[asm_cov_miss["ncbi_status"]==st, "pct_genes_present"]
+    if len(_d) > 0:
+        fig.add_trace(go.Box(y=_d, name=st, marker_color=STATUS_COLORS.get(st, T10[5]),
+                             boxpoints=False, showlegend=False), row=2, col=2)
+
+fig.update_xaxes(title_text="Missingness (fraction assemblies absent)",    row=1, col=1)
+fig.update_xaxes(title_text="Coverage (fraction of genes present)",         row=1, col=2)
+fig.update_yaxes(title_text="Density",                                      row=1, col=1)
+fig.update_yaxes(title_text="Density",                                      row=1, col=2)
+fig.update_yaxes(title_text="Gene missingness", tickformat=".0%",           row=2, col=1)
+fig.update_yaxes(title_text="Gene coverage",    tickformat=".0%",           row=2, col=2)
+fig.update_layout(height=700, template=PLOTLY_TPL, showlegend=False,
+                  title="Missingness overview")
+show_fig(fig)
+
+print(f"Total unique assemblies : {total_asm:,}")
+print(f"Total genes (alignments): {total_genes:,}")
+print(f"Median gene missingness : {df_aln['missingness'].median():.1%}")
+print(f"Median assembly coverage: {asm_cov_miss['pct_genes_present'].median():.1%}")
+```
+
+## Most-missing assemblies
+
+```{python}
+#| label: missing-assemblies
+
+show_table(asm_cov_miss.head(40)
+     .assign(pct_genes_present=lambda d: d["pct_genes_present"].map("{:.1%}".format),
+             pct_genes_missing=lambda d: d["pct_genes_missing"].map("{:.1%}".format))
+     [["assembly","species","order","ncbi_status","n_genes","pct_genes_present","pct_genes_missing"]],
+     caption="40 assemblies with most missing genes")
+```
+
+## Missing genes by order
+
+```{python}
+#| label: missing-by-order
+
+order_stats = (asm_cov_miss
+    .groupby("order")
+    .agg(
+        n_assemblies      = ("assembly", "count"),
+        median_missing    = ("pct_genes_missing", "median"),
+        mean_missing      = ("pct_genes_missing", "mean"),
+        n_high_missing    = ("pct_genes_missing", lambda x: (x > 0.5).sum()),
+    )
+    .assign(pct_high_missing = lambda d: d["n_high_missing"] / d["n_assemblies"])
+    .reset_index()
+    .sort_values("median_missing", ascending=False)
+)
+
+fig = make_subplots(rows=1, cols=2,
+    subplot_titles=[
+        "Median % missing genes per order",
+        "% assemblies with >50% missing genes",
+    ])
+
+fig.add_trace(go.Bar(
+    x=order_stats["median_missing"], y=order_stats["order"],
+    orientation="h", marker_color=COL_RAW, text=order_stats["median_missing"].map("{:.1%}".format),
+    textposition="outside", showlegend=False), row=1, col=1)
+
+fig.add_trace(go.Bar(
+    x=order_stats["pct_high_missing"], y=order_stats["order"],
+    orientation="h", marker_color=COL_CHI2, text=order_stats["pct_high_missing"].map("{:.1%}".format),
+    textposition="outside", showlegend=False), row=1, col=2)
+
+fig.update_xaxes(tickformat=".0%", row=1, col=1)
+fig.update_xaxes(tickformat=".0%", row=1, col=2)
+fig.update_yaxes(autorange="reversed")
+fig.update_layout(height=max(400, len(order_stats) * 22),
+                  template=PLOTLY_TPL,
+                  title="Gene missingness by taxonomic order")
+show_fig(fig)
+
+# Box plot: distribution of % missing per order (top orders by assembly count)
+_top_orders = order_stats.nlargest(15, "n_assemblies")["order"].tolist()
+_box_data   = asm_cov_miss[asm_cov_miss["order"].isin(_top_orders)]
+
+fig2 = px.box(_box_data, x="order", y="pct_genes_missing",
+              color="order", category_orders={"order": _top_orders},
+              labels={"pct_genes_missing": "% genes missing", "order": "Order"},
+              title="Distribution of missing-gene rate across assemblies, by order (top 15 by n)")
+fig2.update_yaxes(tickformat=".0%")
+fig2.update_xaxes(tickangle=-30)
+fig2.update_layout(template=PLOTLY_TPL, showlegend=False,
+                   height=450)
+show_fig(fig2)
+
+show_table(order_stats.assign(
+    median_missing   = lambda d: d["median_missing"].map("{:.1%}".format),
+    mean_missing     = lambda d: d["mean_missing"].map("{:.1%}".format),
+    pct_high_missing = lambda d: d["pct_high_missing"].map("{:.1%}".format),
+), caption="Missing-gene summary by order", paging=False)
+```
+
+## Chromosomal mapping (TransVar)
+
+```{python}
+#| label: chr-mapping
+
+_TRANSVAR_DB = os.path.join(TRANSVAR_DIR, "hg38.ensembl.gtf.gz.transvardb")
+df_chr = pd.DataFrame()
+
+if os.path.exists(_TRANSVAR_DB):
+    try:
+        # transvardb is a headerless TSV: gene | transcript_id | score | biotype |
+        #   start | end | chrom | strand | cds_start | cds_end | exons | ...
+        _tv = pd.read_csv(_TRANSVAR_DB, sep="\t", header=None,
+                          usecols=[1, 6], names=["transcript_raw", "chrom"])
+        df_chr = (_tv.dropna(subset=["chrom"])
+                     .drop_duplicates()
+                     .assign(transcript_id=lambda d:
+                             d["transcript_raw"].str.replace(r"\.\d+$", "", regex=True)))
+        print(f"TransVar DB loaded: {len(df_chr):,} transcript→chrom mappings")
+        print(f"Example chroms: {df_chr['chrom'].value_counts().head(5).to_dict()}")
+    except Exception as e:
+        print(f"TransVar DB load failed: {e}")
+else:
+    print(f"TransVar DB not found at {_TRANSVAR_DB}")
+    print("Set TRANSVAR_DIR to the directory containing hg38.ensembl.gtf.gz.transvardb.")
+
+# Merge chromosome into df_aln
+_chr_aln_map = pd.DataFrame(columns=["gene","chrom"])
+if not df_chr.empty:
+    df_aln["_trx_base"] = df_aln["transcript_id"].str.replace(r"\.\d+$","",regex=True)
+    df_aln_chr = df_aln.merge(
+        df_chr[["transcript_id","chrom"]].rename(columns={"transcript_id":"_trx_base"}),
+        on="_trx_base", how="left"
+    ).assign(chrom=lambda d: d["chrom"].fillna("unmapped"))
+
+    _chr_order = ([f"chr{i}" for i in range(1,23)] +
+                  ["chrX","chrY","chrM","chrMT","unmapped"])
+    chr_counts = (df_aln_chr.groupby("chrom")
+        .agg(n_genes=("gene","count"),
+             median_species=("n_species","median"),
+             median_missingness=("missingness","median"),
+             median_amb=("amb_codon_prop","median"))
+        .reset_index()
+    )
+    _present = [c for c in _chr_order if c in chr_counts["chrom"].values]
+    _extra   = chr_counts.loc[~chr_counts["chrom"].isin(_chr_order), "chrom"].tolist()
+    chr_counts["chrom_ord"] = pd.Categorical(chr_counts["chrom"],
+        categories=_present+_extra, ordered=True)
+    chr_counts = chr_counts.sort_values("chrom_ord")
+
+    fig = make_subplots(rows=3, cols=1,
+        subplot_titles=["Alignments per chromosome",
+                        "Median species per alignment",
+                        "Median gene missingness"])
+    for r, (col, fmt, color) in enumerate([
+            ("n_genes",",d",COL_RAW),
+            ("median_species",",.0f",COL_DEDUP),
+            ("median_missingness",".0%",COL_CHI2)], start=1):
+        fig.add_trace(go.Bar(x=chr_counts["chrom"], y=chr_counts[col],
+                             marker_color=color, name=col, showlegend=False), row=r, col=1)
+        if fmt.endswith("%"):
+            fig.update_yaxes(tickformat=fmt, row=r, col=1)
+    fig.update_layout(height=700, template=PLOTLY_TPL,
+                      title="CDS alignment coverage by chromosome (hg38)")
+    show_fig(fig)
+
+    _chr_aln_map = df_aln_chr[["gene","chrom"]].copy()
+```
+
+---
+
+# 3. Raw CDS Quality {.tabset}
+
+## Overview
+
+```{python}
+#| label: raw-overview
+
+show_table(pd.DataFrame({
+    "Metric": ["Alignments","Total sequences","Unique assemblies",
+               "Median species / alignment","Median alignment length (codons)",
+               "Median ambiguous codon proportion"],
+    "Value":  [f"{len(df_aln):,}",f"{len(df_seq):,}",
+               f"{df_seq['assembly'].nunique():,}",
+               f"{df_aln['n_species'].median():.0f}",
+               f"{df_aln['aln_codon_length'].median():.0f}",
+               f"{df_aln['amb_codon_prop'].median():.4f}"],
+}), paging=False, searching=False, info=False, caption="Raw CDS summary")
+```
+
+## Species per alignment
+
+```{python}
+#| label: raw-species-dist
+
+if df_aln.empty:
+    print("WARNING: df_aln is empty — check file parsing output above.")
+else:
+    fig = make_subplots(rows=2, cols=1,
+        subplot_titles=["Distribution of species per alignment (raw CDS)",
+                        "ECDF — species per alignment"])
+    fig.add_trace(go.Histogram(x=df_aln["n_species"], marker_color=COL_RAW,
+                               opacity=0.85, xbins=dict(size=1)), row=1, col=1)
+    fig.add_trace(ecdf_trace(df_aln["n_species"], COL_RAW, "ECDF"), row=2, col=1)
+    fig.add_hline(y=0.5, line_dash="dot", line_color="red", row=2, col=1)
+    fig.update_xaxes(title_text="Number of species")
+    fig.update_yaxes(title_text="Number of alignments", row=1, col=1)
+    fig.update_yaxes(title_text="Cumulative proportion", row=2, col=1)
+    fig.update_layout(height=700, template=PLOTLY_TPL, showlegend=False)
+    show_fig(fig)
+```
+
+## Alignment length
+
+```{python}
+#| label: raw-length
+
+fig = make_subplots(rows=1, cols=2,
+    subplot_titles=["Alignment length distribution (log₁₀ scale)",
+                    "Alignment length boxplot"])
+t = kde_trace(np.log10(df_aln["aln_codon_length"].replace(0,np.nan).dropna()),
+              COL_RAW, "Density")
+if t: fig.add_trace(t, row=1, col=1)
+fig.add_trace(go.Box(y=df_aln["aln_codon_length"], marker_color=COL_RAW,
+                     boxpoints="outliers", name="Length"), row=1, col=2)
+fig.update_xaxes(title_text="log₁₀(alignment length, codons)", row=1, col=1)
+fig.update_yaxes(title_text="Density",                          row=1, col=1)
+fig.update_yaxes(title_text="Alignment length (codons)", type="log", row=1, col=2)
+fig.update_layout(height=420, template=PLOTLY_TPL, showlegend=False)
+show_fig(fig)
+```
+
+## Ambiguous codon proportion
+
+```{python}
+#| label: raw-amb
+
+fig = make_subplots(rows=2, cols=1,
+    subplot_titles=["Ambiguous codon proportion per alignment",
+                    "Ambiguous codon proportion per sequence"])
+t1 = kde_trace(df_aln["amb_codon_prop"], COL_RAW, "Per alignment")
+t2 = kde_trace(df_seq["amb_prop"],       COL_RAW, "Per sequence")
+if t1: fig.add_trace(t1, row=1, col=1)
+if t2: fig.add_trace(t2, row=2, col=1)
+for r in [1,2]:
+    fig.update_xaxes(title_text="Ambiguous codon proportion", tickformat=".0%", row=r, col=1)
+    fig.update_yaxes(title_text="Density", row=r, col=1)
+fig.update_layout(height=700, template=PLOTLY_TPL, showlegend=False)
+show_fig(fig)
+```
+
+## Per-sequence vs alignment mean
+
+```{python}
+#| label: raw-seq-vs-mean
+
+_aug  = df_seq.assign(aln_mean=df_seq.groupby("gene")["amb_prop"].transform("mean"))
+_samp = _aug.dropna(subset=["amb_prop","aln_mean"]).sample(
+           min(200_000, len(_aug)), random_state=42)
+
+fig = px.scatter(_samp, x="aln_mean", y="amb_prop", opacity=0.08,
+                 render_mode="webgl", color_discrete_sequence=[COL_RAW],
+                 labels={"aln_mean":"Alignment mean ambiguity",
+                         "amb_prop":"Sequence ambiguity"},
+                 title="Per-sequence ambiguity vs. alignment mean")
+fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1,
+              line=dict(color="red", dash="dash"))
+fig.update_xaxes(tickformat=".0%"); fig.update_yaxes(tickformat=".0%")
+fig.update_traces(marker_size=2)
+fig.update_layout(template=PLOTLY_TPL)
+show_fig(fig)
+```
+
+## Assembly coverage
+
+```{python}
+#| label: raw-coverage
+
+asm_cov = (df_seq
+    .groupby("assembly").size().rename("n_alignments").reset_index()
+    .merge(meta[["assembly","species","ncbi_status"]], on="assembly", how="left")
+    .assign(
+        pct_coverage  = lambda d: d["n_alignments"] / len(df_aln),
+        species_label = lambda d: d["species"].combine_first(d["assembly"]),
+        ncbi_status   = lambda d: d["ncbi_status"].fillna("Zoonomia"),
+    )
+    .sort_values("n_alignments", ascending=False)
+)
+
+fig = px.bar(asm_cov.head(40), x="n_alignments", y="assembly",
+             color="ncbi_status", color_discrete_map=STATUS_COLORS,
+             category_orders={"ncbi_status": STATUS_ORDER},
+             orientation="h", hover_data=["species_label","pct_coverage"],
+             labels={"n_alignments":"Number of alignments","ncbi_status":"Status"},
+             title="Top 40 assemblies by number of alignments covered")
+fig.update_yaxes(autorange="reversed", tickfont=dict(size=8))
+fig.update_layout(template=PLOTLY_TPL, height=750)
+show_fig(fig)
+```
+
+---
+
+# 4. Deduplication Simulation {.tabset}
+
+Best assembly per species per gene: NCBI status → scaffold N50 →
+intact ORF → contig N50 → well-aligned codons.
+
+More explicitly, dedup is simulated within each `gene × species` group. For
+species represented by multiple assemblies, rows are ranked by:
+
+1. `status_rank` ascending:
+   `Chromosome` = `Complete Genome` (best), then `Scaffold`, then `Contig`,
+   then anything else / missing metadata.
+2. `scaffold_n50` descending.
+3. `intact_orf` descending.
+4. `contig_n50` descending.
+5. `well_codons` descending.
+
+`NA` values are pushed to the end (`na_position="last"`). After sorting, the
+first row in each `gene × species` block is kept and the rest are marked as
+discarded by dedup. Assemblies that do not match the metadata table cannot be
+ranked by this scheme; they are reported separately as `n_no_meta` and are not
+used in the ranked within-species comparison.
+
+## Simulate dedup
+
+```{python}
+#| label: dedup-simulate
+
+_DEDUP_CACHE = os.path.join(CACHE_DIR, "dedup_result.pkl")
+
+if os.path.exists(_DEDUP_CACHE):
+    print("[cache] Loading dedup results …")
+    with open(_DEDUP_CACHE,"rb") as _f: dedup_result = pickle.load(_f)
+else:
+    print("Simulating deduplication …")
+    _t0 = datetime.now()
+    df_seq_meta = df_seq.merge(meta, on="assembly", how="left")
+
+    _no_meta = df_seq_meta[df_seq_meta["species"].isna()]["assembly"].unique()
+    print(f"Assemblies not in metadata: {len(_no_meta):,}" if len(_no_meta)
+          else "All assemblies matched to metadata.")
+
+    dedup_result = (df_seq_meta[df_seq_meta["species"].notna()]
+        .sort_values(["gene","species","status_rank",
+                      "scaffold_n50","intact_orf","contig_n50","well_codons"],
+                     ascending=[True,True,True,False,False,False,False],
+                     na_position="last")
+        .copy()
+    )
+    dedup_result["rank_in_species"] = (
+        dedup_result.groupby(["gene","species"]).cumcount() + 1)
+    dedup_result["kept_by_dedup"] = dedup_result["rank_in_species"] == 1
+    print(f"  done in {(datetime.now()-_t0).seconds}s")
+    with open(_DEDUP_CACHE,"wb") as _f:
+        pickle.dump(dedup_result, _f, protocol=pickle.HIGHEST_PROTOCOL)
+
+df_dedup_aln = (dedup_result
+    .groupby("gene")
+    .agg(n_with_meta=("assembly","count"),
+         n_removed_dedup=("kept_by_dedup",lambda x:(~x).sum()),
+         n_kept_dedup=("kept_by_dedup","sum"))
+    .reset_index()
+)
+_no_meta_pg = (df_seq
+    .merge(meta[["assembly"]], on="assembly", how="left", indicator=True)
+    .query("_merge == 'left_only'")
+    .groupby("gene").size().rename("n_no_meta").reset_index()
+)
+df_dedup_aln = (df_dedup_aln
+    .merge(_no_meta_pg, on="gene", how="left")
+    .assign(n_no_meta=lambda d: d["n_no_meta"].fillna(0).astype(int),
+            n_kept_dedup_tot=lambda d: d["n_kept_dedup"]+d["n_no_meta"])
+)
+
+print(f"Alignments with ≥1 removed by dedup : "
+      f"{(df_dedup_aln['n_removed_dedup']>0).sum():,} / {len(df_dedup_aln):,}")
+print(f"Total sequences removed by dedup    : "
+      f"{df_dedup_aln['n_removed_dedup'].sum():,} / "
+      f"{df_dedup_aln['n_with_meta'].sum():,} "
+      f"({100*df_dedup_aln['n_removed_dedup'].sum()/max(df_dedup_aln['n_with_meta'].sum(),1):.1f}%)")
+```
+
+## Duplicate assemblies per species
+
+```{python}
+#| label: dedup-dup-species
+
+_sp2order = meta[["species","order"]].drop_duplicates("species")
+dup_sp = (dedup_result
+    .groupby(["gene","species"]).size().rename("n_asm").reset_index()
+    .query("n_asm > 1")
+    .groupby(["species","n_asm"]).size().rename("n_genes").reset_index()
+    .merge(_sp2order, on="species", how="left")
+    .sort_values("n_genes", ascending=False)
+)
+if dup_sp.empty:
+    print("No species with multiple assemblies per gene.")
+else:
+    fig = px.bar(dup_sp.head(40), x="n_genes", y="species",
+                 color="n_asm", color_continuous_scale="Blues",
+                 orientation="h",
+                 hover_data=["order"],
+                 labels={"n_genes":"Alignments with duplicates",
+                         "species":"Species","n_asm":"# assemblies"},
+                 title="Species with multiple assemblies: alignments affected")
+    fig.update_yaxes(autorange="reversed", tickfont=dict(size=9))
+    fig.update_layout(template=PLOTLY_TPL, height=max(400, len(dup_sp.head(40))*18))
+    show_fig(fig)
+```
+
+## Assemblies discarded
+
+```{python}
+#| label: dedup-discarded
+
+discarded = (dedup_result[~dedup_result["kept_by_dedup"]]
+    .groupby(["assembly","species","ncbi_status"]).size()
+    .rename("n_discarded").reset_index()
+    .merge(meta[["assembly","order"]], on="assembly", how="left")
+    .sort_values("n_discarded", ascending=False)
+)
+if discarded.empty:
+    print("No assemblies discarded by dedup.")
+else:
+    show_table(discarded, caption="Assemblies discarded by dedup")
+```
+
+## Species count: raw vs. after dedup
+
+```{python}
+#| label: dedup-before-after
+
+_raw_pg = df_aln[["gene","n_species"]].rename(columns={"n_species":"n_raw"})
+comp_dedup = (_raw_pg
+    .merge(df_dedup_aln[["gene","n_kept_dedup_tot"]], on="gene", how="left")
+    .assign(n_kept_dedup_tot=lambda d: d["n_kept_dedup_tot"].fillna(d["n_raw"]))
+)
+_mx = comp_dedup["n_raw"].max()
+fig = px.scatter(comp_dedup, x="n_raw", y="n_kept_dedup_tot",
+                 opacity=0.35, render_mode="webgl",
+                 color_discrete_sequence=[COL_DEDUP],
+                 labels={"n_raw":"Raw species","n_kept_dedup_tot":"After dedup"},
+                 title="Species count: raw vs. after dedup")
+fig.add_shape(type="line",x0=0,y0=0,x1=_mx,y1=_mx,
+              line=dict(color="red",dash="dash"))
+fig.update_traces(marker_size=3)
+fig.update_layout(template=PLOTLY_TPL)
+show_fig(fig)
+```
+
+## Removal by transcript type & NCBI status
+
+```{python}
+#| label: dedup-removal-breakdown
+
+_dedup_trx = (df_dedup_aln
+    .merge(df_aln[["gene","trx_type"]], on="gene", how="left")
+    .assign(pct_removed=lambda d: d["n_removed_dedup"] /
+            d["n_with_meta"].replace(0, np.nan))
+)
+
+_dedup_asm = (discarded
+    .groupby(["assembly","ncbi_status"])["n_discarded"].sum().reset_index()
+    .assign(pct_discarded=lambda d: d["n_discarded"] / max(len(df_aln), 1))
+) if not discarded.empty else pd.DataFrame(
+    columns=["assembly","ncbi_status","pct_discarded"])
+
+fig = make_subplots(rows=1, cols=2,
+    subplot_titles=["% sequences removed by dedup — by transcript type",
+                    "Assembly discard rate — by NCBI status"])
+
+for tt in TRX_ORDER:
+    _d = _dedup_trx.loc[_dedup_trx["trx_type"]==tt, "pct_removed"].dropna()
+    if len(_d):
+        fig.add_trace(go.Box(y=_d, name=tt, marker_color=TRX_COLORS.get(tt, T10[5]),
+                             boxpoints=False, showlegend=False), row=1, col=1)
+
+for st in STATUS_ORDER:
+    _d = _dedup_asm.loc[_dedup_asm["ncbi_status"]==st, "pct_discarded"].dropna()
+    if len(_d):
+        fig.add_trace(go.Box(y=_d, name=st, marker_color=STATUS_COLORS.get(st, T10[5]),
+                             boxpoints=False, showlegend=False), row=1, col=2)
+
+fig.update_yaxes(tickformat=".0%", title_text="% sequences removed", row=1, col=1)
+fig.update_yaxes(tickformat=".0%", title_text="% genes for which discarded", row=1, col=2)
+fig.update_layout(height=450, template=PLOTLY_TPL, showlegend=False,
+                  title="Dedup removal breakdown by transcript type and assembly status")
+show_fig(fig)
+```
+
+---
+
+# 5. Chi-square Test Simulation {.tabset}
+
+Uses `chisq-test.py` directly — see **Chi2 implementation** tab in section 1.
+
+The implementation is a one-sided, leave-one-out chi-square test applied
+sequence by sequence within each alignment. For each assembly, the script:
+
+1. Counts `well_codons` and `amb_codons`.
+2. Compares that focal assembly against the rest of the alignment using the
+   2×2 table `[[well_i, amb_i], [well_rest, amb_rest]]`.
+3. Computes the focal ambiguous-codon proportion and the leave-one-out
+   background proportion.
+4. Assigns `p = 1.0` immediately when the focal sequence is not worse than the
+   background (`p_i <= p_rest`), so only excess ambiguity is ever flagged.
+5. Otherwise runs `scipy.stats.chi2_contingency(..., correction=False)`, i.e.
+   without Yates correction.
+6. Flags sequences with `p < CHI2_THRESH` for removal.
+
+So this is not a generic two-sided contamination screen: it only removes
+assemblies with significantly more ambiguous codons than the rest of the same
+alignment.
+
+## Run simulation
+
+```{python}
+#| label: chi2-run
+
+_CHI2_CACHE = os.path.join(CACHE_DIR, "df_chi2.pkl")
+
+if os.path.exists(_CHI2_CACHE):
+    print("[cache] Loading chi2 results …")
+    with open(_CHI2_CACHE,"rb") as _f: df_chi2 = pickle.load(_f)
+else:
+    print(f"Running chi2 for {len(valid):,} alignments …")
+    _t0 = datetime.now()
+
+    def _chi2_worker(x):
+        res = simulate_chi2_gene(x["per_seq"], CHI2_THRESH)
+        res["gene"]      = x["gene"]
+        res["gene_name"] = x["gene_name"]
+        return res
+
+    df_chi2 = pd.concat(
+        Parallel(n_jobs=N_JOBS, backend="threading", verbose=0)(
+            delayed(_chi2_worker)(x) for x in valid),
+        ignore_index=True)
+    print(f"  done in {(datetime.now()-_t0).seconds}s")
+    with open(_CHI2_CACHE,"wb") as _f:
+        pickle.dump(df_chi2, _f, protocol=pickle.HIGHEST_PROTOCOL)
+
+df_chi2_aln = (df_chi2
+    .groupby(["gene","gene_name"])
+    .agg(n_raw=("assembly","count"), n_removed=("flagged","sum"))
+    .assign(n_kept_chi2=lambda d: d["n_raw"]-d["n_removed"],
+            pct_removed=lambda d: d["n_removed"]/d["n_raw"])
+    .reset_index()
+)
+print(f"Alignments with ≥1 removal : {(df_chi2_aln['n_removed']>0).sum():,} / {len(df_chi2_aln):,}")
+print(f"Total sequences removed    : {df_chi2_aln['n_removed'].sum():,} / "
+      f"{df_chi2_aln['n_raw'].sum():,} "
+      f"({100*df_chi2_aln['n_removed'].sum()/max(df_chi2_aln['n_raw'].sum(),1):.1f}%)")
+```
+
+## Removal rates
+
+```{python}
+#| label: chi2-removal-dist
+
+_aff = df_chi2_aln[df_chi2_aln["n_removed"] > 0]
+print(f"Alignments with ≥1 removal : {len(_aff):,} / {len(df_chi2_aln):,} "
+      f"({100*len(_aff)/max(len(df_chi2_aln),1):.1f}%)")
+
+if _aff.empty:
+    print("No sequences removed by chi2 — all alignments passed.")
+else:
+    fig = make_subplots(rows=1, cols=2,
+        subplot_titles=[f"Sequences removed per alignment (n={len(_aff):,} affected)",
+                        "Proportion of sequences removed"])
+    fig.add_trace(go.Histogram(x=_aff["n_removed"], marker_color=COL_CHI2,
+                               opacity=0.85, xbins=dict(size=1)), row=1, col=1)
+    fig.add_trace(go.Histogram(x=_aff["pct_removed"], nbinsx=30,
+                               marker_color=COL_CHI2, opacity=0.85), row=1, col=2)
+    fig.update_xaxes(title_text="Sequences removed", row=1, col=1)
+    fig.update_xaxes(title_text="Proportion removed", tickformat=".0%", row=1, col=2)
+    fig.update_yaxes(title_text="Number of alignments")
+    fig.update_layout(height=400, template=PLOTLY_TPL, showlegend=False)
+    show_fig(fig)
+```
+
+## Species before vs. after chi2
+
+```{python}
+#| label: chi2-before-after
+
+show_table(pd.DataFrame({
+    "Stage":  ["Raw","After chi2"],
+    "Median": [df_chi2_aln["n_raw"].median(), df_chi2_aln["n_kept_chi2"].median()],
+    "Mean":   [df_chi2_aln["n_raw"].mean(),    df_chi2_aln["n_kept_chi2"].mean()],
+}).round(2), paging=False, searching=False, info=False)
+
+_mx = df_chi2_aln["n_raw"].max()
+fig = px.scatter(df_chi2_aln, x="n_raw", y="n_kept_chi2",
+                 opacity=0.35, render_mode="webgl",
+                 color_discrete_sequence=[COL_CHI2],
+                 labels={"n_raw":"Raw species","n_kept_chi2":"After chi2"},
+                 title="Species count: raw vs. after chi2")
+fig.add_shape(type="line",x0=0,y0=0,x1=_mx,y1=_mx,
+              line=dict(color="red",dash="dash"))
+fig.update_traces(marker_size=3)
+fig.update_layout(template=PLOTLY_TPL)
+show_fig(fig)
+```
+
+## Flagged assemblies
+
+```{python}
+#| label: chi2-flagged-assemblies
+
+flagged_asm = (df_chi2[df_chi2["flagged"]]
+    .groupby("assembly").size().rename("n_flagged").reset_index()
+    .merge(meta[["assembly","species","order","ncbi_status"]], on="assembly", how="left")
+    .merge(asm_cov[["assembly","n_alignments"]], on="assembly", how="left")
+    .assign(flag_rate=lambda d: d["n_flagged"]/d["n_alignments"])
+    .sort_values("n_flagged", ascending=False)
+)
+if flagged_asm.empty:
+    print("No sequences flagged by chi2.")
+else:
+    show_table(flagged_asm.head(30)
+         .assign(flag_rate=lambda d: d["flag_rate"].map("{:.1%}".format))
+         [["assembly","species","order","ncbi_status","n_alignments","n_flagged","flag_rate"]],
+         caption="Assemblies most often flagged by chi2 (top 30)")
+```
+
+## Flagged ambiguity profiles
+
+```{python}
+#| label: chi2-ambiguity-flagged
+
+fig = go.Figure()
+for flag, color, label in [(True,COL_CHI2,"Flagged (removed)"),(False,COL_RAW,"Kept")]:
+    t = kde_trace(df_chi2.loc[df_chi2["flagged"]==flag,"amb_prop"], color, label)
+    if t: fig.add_trace(t)
+fig.update_xaxes(title_text="Ambiguous codon proportion (per sequence)",tickformat=".0%")
+fig.update_yaxes(title_text="Density")
+fig.update_layout(title="Flagged vs. kept sequences: ambiguity distribution",
+                  template=PLOTLY_TPL, legend_title=None)
+show_fig(fig)
+```
+
+## Removal by transcript type & NCBI status
+
+```{python}
+#| label: chi2-removal-breakdown
+
+_chi2_trx = (df_chi2_aln
+    .merge(df_aln[["gene","trx_type"]], on="gene", how="left")
+)
+
+_chi2_asm_rate = (flagged_asm[["assembly","ncbi_status","flag_rate"]].copy()
+    if not flagged_asm.empty
+    else pd.DataFrame(columns=["assembly","ncbi_status","flag_rate"]))
+
+fig = make_subplots(rows=1, cols=2,
+    subplot_titles=["% sequences flagged by chi2 — by transcript type",
+                    "Assembly flag rate — by NCBI status"])
+
+for tt in TRX_ORDER:
+    _d = _chi2_trx.loc[_chi2_trx["trx_type"]==tt, "pct_removed"].dropna()
+    if len(_d):
+        fig.add_trace(go.Box(y=_d, name=tt, marker_color=TRX_COLORS.get(tt, T10[5]),
+                             boxpoints=False, showlegend=False), row=1, col=1)
+
+for st in STATUS_ORDER:
+    _d = _chi2_asm_rate.loc[_chi2_asm_rate["ncbi_status"]==st, "flag_rate"].dropna()
+    if len(_d):
+        fig.add_trace(go.Box(y=_d, name=st, marker_color=STATUS_COLORS.get(st, T10[5]),
+                             boxpoints=False, showlegend=False), row=1, col=2)
+
+fig.update_yaxes(tickformat=".0%", title_text="% sequences flagged per alignment", row=1, col=1)
+fig.update_yaxes(tickformat=".0%", title_text="Flag rate per assembly", row=1, col=2)
+fig.update_layout(height=450, template=PLOTLY_TPL, showlegend=False,
+                  title="Chi2 flagging breakdown by transcript type and assembly status")
+show_fig(fig)
+```
+
+---
+
+# 6. Combined Pipeline Impact {.tabset}
+
+Processing order: **raw → dedup → chi2**.
+
+```{python}
+#| label: combined-sim
+
+_no_meta_rows = (df_seq
+    .merge(meta[["assembly"]], on="assembly", how="left", indicator=True)
+    .query("_merge == 'left_only'")
+    .assign(kept_by_dedup=True)
+)
+df_combined = (pd.concat([dedup_result[dedup_result["kept_by_dedup"]], _no_meta_rows],
+                          ignore_index=True)
+    .merge(df_chi2[["gene","assembly","p_value","flagged"]], on=["gene","assembly"], how="left")
+    .assign(flagged=lambda d: d["flagged"].fillna(False))
+    .groupby("gene")
+    .agg(n_after_dedup=("assembly","count"), n_removed_chi2=("flagged","sum"))
+    .assign(n_final=lambda d: d["n_after_dedup"]-d["n_removed_chi2"])
+    .reset_index()
+    .merge(_raw_pg, on="gene", how="left")
+    .assign(
+        total_removed = lambda d: d["n_raw"]-d["n_final"],
+        pct_retained  = lambda d: d["n_final"]/d["n_raw"],
+        below_min     = lambda d: d["n_final"] < MIN_SPECIES,
+    )
+)
+
+print(f"Alignments below {MIN_SPECIES} species: "
+      f"{df_combined['below_min'].sum():,} / {len(df_combined):,}")
+```
+
+## Funnel
+
+```{python}
+#| label: combined-funnel
+
+funnel = pd.DataFrame({
+    "Stage": ["Raw","After dedup","After dedup + chi2"],
+    "Total": [df_combined["n_raw"].sum(),
+              df_combined["n_after_dedup"].sum(),
+              df_combined["n_final"].sum()],
+})
+fig = px.bar(funnel, x="Stage", y="Total",
+             color="Stage",
+             color_discrete_sequence=[COL_RAW, COL_DEDUP, COL_FINAL],
+             text="Total",
+             labels={"Total":"Total sequences","Stage":""},
+             title="Total sequences through the processing pipeline")
+fig.update_traces(textposition="outside", texttemplate="%{text:,}")
+fig.update_layout(template=PLOTLY_TPL, showlegend=False, yaxis_rangemode="tozero")
+show_fig(fig)
+```
+
+## Species distribution across stages
+
+```{python}
+#| label: combined-stages-dist
+
+_long = (df_combined[["gene","n_raw","n_after_dedup","n_final"]]
+    .melt(id_vars="gene", var_name="stage", value_name="n_species")
+    .assign(stage=lambda d: d["stage"].map({
+        "n_raw":"Raw","n_after_dedup":"After dedup","n_final":"After dedup + chi2"}))
+)
+fig = go.Figure()
+for stage, color in zip(["Raw","After dedup","After dedup + chi2"],
+                         [COL_RAW, COL_DEDUP, COL_FINAL]):
+    _d = _long.loc[_long["stage"]==stage,"n_species"].dropna()
+    fig.add_trace(go.Violin(y=_d, name=stage, fillcolor=hex_rgba(color,0.55),
+                            line_color=color, box_visible=True,
+                            meanline_visible=True, points=False))
+fig.update_layout(template=PLOTLY_TPL, showlegend=False,
+                  title="Species distribution across pipeline stages",
+                  yaxis_title="Number of species")
+show_fig(fig)
+```
+
+## Step-by-step: dedup → chi2
+
+```{python}
+#| label: step-by-step
+
+# ── Step 1: effect of dedup ────────────────────────────────────────────────────
+step1 = df_combined[["gene","n_raw","n_after_dedup"]].copy()
+step1["removed_by_dedup"] = step1["n_raw"] - step1["n_after_dedup"]
+step1["pct_removed_dedup"] = step1["removed_by_dedup"] / step1["n_raw"].replace(0, np.nan)
+
+# ── Step 2: effect of chi2 on the dedup output ─────────────────────────────────
+step2 = df_combined[["gene","n_after_dedup","n_removed_chi2","n_final"]].copy()
+step2["pct_removed_chi2"] = step2["n_removed_chi2"] / step2["n_after_dedup"].replace(0, np.nan)
+
+fig = make_subplots(rows=2, cols=2,
+    subplot_titles=[
+        "Sequences removed by dedup (per alignment)",
+        "% sequences removed by dedup",
+        "Sequences removed by chi2 (from dedup output)",
+        "% sequences removed by chi2 (from dedup output)",
+    ])
+
+fig.add_trace(go.Histogram(x=step1["removed_by_dedup"], marker_color=COL_DEDUP,
+              opacity=0.85, xbins=dict(size=1), name="dedup removed"),
+              row=1, col=1)
+t = kde_trace(step1["pct_removed_dedup"].dropna(), COL_DEDUP, "Density dedup")
+if t: fig.add_trace(t, row=1, col=2)
+
+_chi2_nonzero = step2[step2["n_removed_chi2"] > 0]
+fig.add_trace(go.Histogram(x=_chi2_nonzero["n_removed_chi2"], marker_color=COL_CHI2,
+              opacity=0.85, xbins=dict(size=1), name="chi2 removed"),
+              row=2, col=1)
+t = kde_trace(_chi2_nonzero["pct_removed_chi2"].dropna(), COL_CHI2, "Density chi2")
+if t: fig.add_trace(t, row=2, col=2)
+
+fig.update_xaxes(title_text="Sequences removed",      row=1, col=1)
+fig.update_xaxes(title_text="Proportion removed", tickformat=".0%", row=1, col=2)
+fig.update_xaxes(title_text="Sequences removed",      row=2, col=1)
+fig.update_xaxes(title_text="Proportion removed", tickformat=".0%", row=2, col=2)
+fig.update_yaxes(title_text="Alignments", row=1, col=1)
+fig.update_yaxes(title_text="Density",    row=1, col=2)
+fig.update_yaxes(title_text="Alignments (affected)", row=2, col=1)
+fig.update_yaxes(title_text="Density",    row=2, col=2)
+fig.update_layout(height=700, template=PLOTLY_TPL, showlegend=False,
+                  title="Per-alignment removals: dedup (top) then chi2 (bottom)")
+show_fig(fig)
+
+# ── Cumulative funnel with % labels ───────────────────────────────────────────
+n_raw       = int(df_combined["n_raw"].sum())
+n_dedup     = int(df_combined["n_after_dedup"].sum())
+n_final     = int(df_combined["n_final"].sum())
+
+funnel2 = pd.DataFrame({
+    "Stage":   ["Raw", "After dedup", "After dedup + chi2"],
+    "Total":   [n_raw, n_dedup, n_final],
+    "Removed": [0, n_raw - n_dedup, n_dedup - n_final],
+    "Label":   [
+        f"{n_raw:,}",
+        f"{n_dedup:,}\n(−{n_raw-n_dedup:,}, {100*(n_raw-n_dedup)/n_raw:.1f}%)",
+        f"{n_final:,}\n(−{n_dedup-n_final:,}, {100*(n_dedup-n_final)/n_dedup:.1f}% of dedup)",
+    ],
+    "Color":   [COL_RAW, COL_DEDUP, COL_FINAL],
+})
+
+fig3 = go.Figure(go.Bar(
+    x=funnel2["Stage"], y=funnel2["Total"],
+    marker_color=funnel2["Color"],
+    text=funnel2["Label"], textposition="outside",
+))
+fig3.update_layout(template=PLOTLY_TPL, showlegend=False,
+                   yaxis_rangemode="tozero",
+                   title="Sequence count at each pipeline step (with removal %%)",
+                   yaxis_title="Total sequences")
+show_fig(fig3)
+
+# ── How many genes drop below MIN_SPECIES at each step ─────────────────────────
+at_risk_dedup  = (df_combined["n_after_dedup"] < MIN_SPECIES).sum()
+at_risk_final  = (df_combined["n_final"]       < MIN_SPECIES).sum()
+total_genes    = len(df_combined)
+
+risk_df = pd.DataFrame({
+    "Stage":   ["Raw", "After dedup", "After dedup + chi2"],
+    "n_below": [
+        (df_combined["n_raw"]        < MIN_SPECIES).sum(),
+        at_risk_dedup,
+        at_risk_final,
+    ],
+})
+risk_df["pct"] = risk_df["n_below"] / total_genes
+
+fig4 = go.Figure(go.Bar(
+    x=risk_df["Stage"], y=risk_df["pct"],
+    marker_color=[COL_RAW, COL_DEDUP, COL_FINAL],
+    text=risk_df.apply(lambda r: f"{r['n_below']:,} ({r['pct']:.1%})", axis=1),
+    textposition="outside",
+))
+fig4.update_yaxes(tickformat=".0%", title_text=f"Fraction of genes < {MIN_SPECIES} species")
+fig4.update_layout(template=PLOTLY_TPL, showlegend=False, yaxis_rangemode="tozero",
+                   title=f"Genes falling below {MIN_SPECIES} species at each pipeline step")
+show_fig(fig4)
+```
+
+## Gene-level impact
+
+```{python}
+#| label: combined-table
+
+_tbl = (df_combined
+    .merge(df_aln[["gene","gene_name","aln_codon_length","amb_codon_prop","trx_type"]],
+           on="gene", how="left")
+    .sort_values("n_final")
+    .assign(pct_retained=lambda d: d["pct_retained"].map("{:.1%}".format),
+            amb_codon_prop=lambda d: d["amb_codon_prop"].round(4))
+    .rename(columns={"gene_name":"Gene","n_raw":"Raw","n_after_dedup":"After dedup",
+                     "n_removed_chi2":"Chi2 rm","n_final":"Final",
+                     "pct_retained":"% kept",f"below_min":f"<{MIN_SPECIES}sp",
+                     "aln_codon_length":"Len(cod)","amb_codon_prop":"Amb","trx_type":"Type"})
+    [["Gene","Type","Raw","After dedup","Chi2 rm","Final","% kept",
+      f"<{MIN_SPECIES}sp","Len(cod)","Amb"]]
+)
+show_table(_tbl, caption=f"Per-gene pipeline impact (flagged if < {MIN_SPECIES} species)")
+```
+
+## Genes at risk
+
+```{python}
+#| label: combined-at-risk
+
+at_risk = (df_combined[df_combined["below_min"]]
+    .merge(df_aln[["gene","gene_name","aln_codon_length","amb_codon_prop","trx_type"]],
+           on="gene", how="left")
+    .sort_values("n_final")
+    [["gene_name","trx_type","n_raw","n_after_dedup","n_removed_chi2","n_final",
+      "aln_codon_length","amb_codon_prop"]]
+)
+if at_risk.empty:
+    print(f"No alignments drop below {MIN_SPECIES} species after both steps.")
+else:
+    print(f"{len(at_risk):,} genes drop below {MIN_SPECIES} species:")
+    show_table(at_risk.round(4))
+
+# Log-scale species count distribution: raw vs final
+_dist_long = pd.concat([
+    df_combined[["gene","n_raw"]].rename(columns={"n_raw":"n_species"}).assign(Stage="Raw"),
+    df_combined[["gene","n_after_dedup"]].rename(columns={"n_after_dedup":"n_species"}).assign(Stage="After dedup"),
+    df_combined[["gene","n_final"]].rename(columns={"n_final":"n_species"}).assign(Stage="After dedup + chi2"),
+], ignore_index=True)
+
+fig = go.Figure()
+for stage, color in [("Raw", COL_RAW), ("After dedup", COL_DEDUP),
+                     ("After dedup + chi2", COL_FINAL)]:
+    _d = _dist_long.loc[_dist_long["Stage"] == stage, "n_species"]
+    fig.add_trace(go.Histogram(
+        x=_d, name=stage, marker_color=color,
+        opacity=0.6, xbins=dict(size=1),
+    ))
+fig.add_vline(x=MIN_SPECIES - 0.5, line_dash="dot", line_color="red",
+              annotation_text=f"min={MIN_SPECIES}", annotation_position="top right")
+fig.update_xaxes(title_text="Number of species per alignment")
+fig.update_yaxes(title_text="Number of alignments (log scale)", type="log")
+fig.update_layout(barmode="overlay", template=PLOTLY_TPL, height=450,
+                  legend_title=None,
+                  title="Species count distribution across pipeline stages (log y scale)")
+show_fig(fig)
+```
+
+## Chromosome risk map
+
+```{python}
+#| label: chr-risk
+
+if _chr_aln_map.empty:
+    print("Chromosomal mapping not available — skipping.")
+else:
+    chr_risk = (df_combined
+        .merge(_chr_aln_map, on="gene", how="left")
+        .groupby("chrom")
+        .agg(n_genes=("gene","count"),
+             n_at_risk=("below_min","sum"),
+             median_final=("n_final","median"))
+        .assign(pct_at_risk=lambda d: d["n_at_risk"]/d["n_genes"])
+        .reset_index()
+        .sort_values("n_genes", ascending=False)
+    )
+    fig = px.bar(chr_risk, x="chrom", y="pct_at_risk",
+                 hover_data=["n_genes","n_at_risk"],
+                 color="pct_at_risk", color_continuous_scale="Reds",
+                 labels={"chrom":"Chromosome",
+                         "pct_at_risk":f"Fraction below {MIN_SPECIES} sp."},
+                 title=f"Fraction of genes at risk per chromosome (< {MIN_SPECIES} species)")
+    fig.update_yaxes(tickformat=".0%")
+    fig.update_layout(template=PLOTLY_TPL)
+    show_fig(fig)
+```
+
+## Removal scatter
+
+```{python}
+#| label: combined-scatter
+
+_sc = (df_combined
+    .merge(df_aln[["gene","gene_name","amb_codon_prop"]], on="gene", how="left")
+    .assign(driver=lambda d: np.select(
+        [d["n_raw"]==d["n_after_dedup"],
+         d["n_after_dedup"]==d["n_final"],
+         d["n_raw"]==d["n_final"]],
+        ["Chi2 only","Dedup only","No change"], default="Both"))
+)
+fig = px.scatter(_sc, x="amb_codon_prop", y="total_removed",
+                 color="driver",
+                 color_discrete_map={"No change":T10[7],"Dedup only":COL_DEDUP,
+                                     "Chi2 only":COL_CHI2,"Both":COL_FINAL},
+                 hover_data=["gene_name"], opacity=0.5, render_mode="webgl",
+                 labels={"amb_codon_prop":"Alignment ambiguity (raw)",
+                         "total_removed":"Total sequences removed",
+                         "driver":"Removal driver"},
+                 title="Sequences removed vs. alignment ambiguity")
+fig.update_xaxes(tickformat=".0%")
+fig.update_traces(marker_size=3)
+fig.update_layout(template=PLOTLY_TPL)
+show_fig(fig)
+```
+
+## Removal by transcript type & NCBI status
+
+```{python}
+#| label: combined-removal-breakdown
+
+_comb_trx = (df_combined
+    .merge(df_aln[["gene","trx_type"]], on="gene", how="left")
+    .assign(
+        pct_dedup  = lambda d: (d["n_raw"] - d["n_after_dedup"]) /
+                                d["n_raw"].replace(0, np.nan),
+        pct_chi2   = lambda d: d["n_removed_chi2"] /
+                                d["n_after_dedup"].replace(0, np.nan),
+        pct_total  = lambda d: (d["n_raw"] - d["n_final"]) /
+                                d["n_raw"].replace(0, np.nan),
+    )
+)
+
+fig = make_subplots(rows=1, cols=3,
+    subplot_titles=["Dedup removal rate",
+                    "Chi2 removal rate (of dedup output)",
+                    "Total removal rate"],
+    shared_yaxes=True)
+
+for col_i, metric in enumerate(["pct_dedup","pct_chi2","pct_total"], start=1):
+    for tt in TRX_ORDER:
+        _d = _comb_trx.loc[_comb_trx["trx_type"]==tt, metric].dropna()
+        if len(_d):
+            fig.add_trace(go.Box(y=_d, name=tt,
+                                 marker_color=TRX_COLORS.get(tt, T10[5]),
+                                 boxpoints=False,
+                                 showlegend=(col_i == 1)), row=1, col=col_i)
+
+fig.update_yaxes(tickformat=".0%", title_text="Proportion removed", row=1, col=1)
+fig.update_layout(height=480, template=PLOTLY_TPL,
+                  legend_title="Transcript type",
+                  title="Combined pipeline removal rates by transcript type")
+show_fig(fig)
+
+# Assembly-level: dedup discard + chi2 flag rate by NCBI status
+_asm_combined = (asm_cov_miss[["assembly","ncbi_status"]]
+    .merge(discarded[["assembly","n_discarded"]] if not discarded.empty
+           else pd.DataFrame(columns=["assembly","n_discarded"]),
+           on="assembly", how="left")
+    .merge(flagged_asm[["assembly","n_flagged"]] if not flagged_asm.empty
+           else pd.DataFrame(columns=["assembly","n_flagged"]),
+           on="assembly", how="left")
+    .assign(
+        n_discarded = lambda d: d["n_discarded"].fillna(0),
+        n_flagged   = lambda d: d["n_flagged"].fillna(0),
+        pct_dedup   = lambda d: d["n_discarded"] / max(len(df_aln), 1),
+        pct_chi2    = lambda d: d["n_flagged"]   / max(len(df_aln), 1),
+    )
+)
+
+fig2 = make_subplots(rows=1, cols=2,
+    subplot_titles=["Dedup discard rate — by NCBI status",
+                    "Chi2 flag rate — by NCBI status"],
+    shared_yaxes=True)
+
+for st in STATUS_ORDER:
+    _sub = _asm_combined[_asm_combined["ncbi_status"]==st]
+    for col_i, metric in enumerate(["pct_dedup","pct_chi2"], start=1):
+        _d = _sub[metric].dropna()
+        if len(_d):
+            fig2.add_trace(go.Box(y=_d, name=st,
+                                  marker_color=STATUS_COLORS.get(st, T10[5]),
+                                  boxpoints=False,
+                                  showlegend=(col_i == 1)), row=1, col=col_i)
+
+fig2.update_yaxes(tickformat=".0%", title_text="% genes affected per assembly", row=1, col=1)
+fig2.update_layout(height=450, template=PLOTLY_TPL,
+                   legend_title="NCBI status",
+                   title="Assembly-level removal rates by NCBI status")
+show_fig(fig2)
+```
+
+---
+
+# 7. Phylogenetic Overview of Data Quality {.tabset}
+
+Missingness and chi2 removal rates mapped onto the PHYLACINE species tree,
+highlighting which clades are most affected.
+
+## Tree setup
+
+```{python}
+#| label: phylo-setup
+
+_phylo_ok = False
+try:
+    from Bio import Phylo as _Phylo
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.cm as cm
+    import matplotlib.colors as mcolors
+    from io import StringIO
+
+    with open(PHYLO_NWK) as _fh:
+        _nwk_raw = _fh.read().strip()
+    # Strip NEXUS root annotation if present ([&R] prefix)
+    if _nwk_raw.startswith("["):
+        _nwk_raw = _nwk_raw[_nwk_raw.index("]") + 1:].strip()
+
+    _tree = _Phylo.read(StringIO(_nwk_raw), "newick")
+    _all_tips = {c.name for c in _tree.get_terminals() if c.name}
+    print(f"Tree loaded: {len(_all_tips):,} tips")
+
+    def _norm_species(name):
+        if name is None:
+            return None
+        return str(name).strip().strip("'\"").replace("_", " ")
+
+    # Match tree tips to metadata species using a shared normalization.
+    _sp2missing = {
+        _norm_species(k): v
+        for k, v in (asm_cov_miss
+            .groupby("species")["pct_genes_missing"].mean().to_dict()).items()
+        if _norm_species(k)
+    }
+    _sp2order = {
+        _norm_species(k): v
+        for k, v in (meta.drop_duplicates("species")
+            .set_index("species")["order"].to_dict()).items()
+        if _norm_species(k)
+    }
+
+    _tip2missing = {}
+    _tip2order   = {}
+    _tip2label   = {}
+    for _tip in _all_tips:
+        _sp = _norm_species(_tip)
+        if _sp in _sp2missing:
+            _tip2missing[_tip] = _sp2missing[_sp]
+            _tip2order[_tip]   = _sp2order.get(_sp, "Unknown")
+            _tip2label[_tip]   = _sp
+
+    print(f"Tips matched to dataset: {len(_tip2missing):,} / {len(_all_tips):,}")
+    _phylo_ok = True
+
+except Exception as _e:
+    print(f"Phylogenetic tree not available: {_e}")
+    print("Install biopython (pip install biopython) to enable tree visualisation.")
+```
+
+## Missingness on tree
+
+```{python}
+#| label: phylo-missing-tree
+#| fig-height: 20
+
+if not _phylo_ok:
+    print("Skipped — tree not loaded.")
+else:
+    # Prune tree to tips present in our dataset
+    _tips_to_prune = [c for c in _tree.get_terminals()
+                      if c.name not in _tip2missing]
+    for _t in _tips_to_prune:
+        try: _tree.prune(_t)
+        except: pass
+
+    _remaining = [c.name for c in _tree.get_terminals() if c.name]
+    print(f"Tips after pruning to dataset: {len(_remaining)}")
+
+    # Color map: missing proportion → red scale
+    _cmap     = cm.get_cmap("RdYlGn_r")
+    _miss_arr = np.array([_tip2missing.get(n, 0) for n in _remaining])
+    _norm     = mcolors.Normalize(vmin=0, vmax=_miss_arr.max() or 1)
+
+    def _tip_color(name):
+        v = _tip2missing.get(name)
+        return mcolors.to_hex(_cmap(_norm(v))) if v is not None else "#cccccc"
+
+    _n_tips = len(_remaining)
+    _fig_h  = max(10, _n_tips * 0.18)
+    fig_tree, ax_tree = plt.subplots(figsize=(14, _fig_h))
+    _label_colors = {
+        _tip2label[name]: _tip_color(name)
+        for name in _remaining if name in _tip2label
+    }
+
+    _Phylo.draw(_tree, axes=ax_tree, do_show=False,
+                label_colors=_label_colors,
+                label_func=lambda c: _tip2label.get(c.name, ""))
+
+    # Some Biopython/matplotlib combinations ignore label_colors for tip labels.
+    for _txt in ax_tree.texts:
+        _lbl = _norm_species(_txt.get_text())
+        if _lbl:
+            _txt.set_color(_label_colors.get(_lbl, "#cccccc"))
+
+    # Colorbar
+    _sm = cm.ScalarMappable(cmap=_cmap, norm=_norm)
+    _sm.set_array([])
+    _cbar = fig_tree.colorbar(_sm, ax=ax_tree, fraction=0.015, pad=0.01)
+    _cbar.set_label("Mean % genes missing", fontsize=10)
+    _cbar.ax.yaxis.set_major_formatter(
+        matplotlib.ticker.PercentFormatter(xmax=1, decimals=0))
+
+    ax_tree.set_title("Phylacine species tree — tip colour = mean gene missingness",
+                      fontsize=13, pad=10)
+    ax_tree.set_xlabel("Branch length (My)")
+    plt.tight_layout()
+
+    from IPython.display import display
+    display(fig_tree)
+    plt.close(fig_tree)
+```
+
+## Order missingness on tree
+
+```{python}
+#| label: phylo-order-tree
+#| fig-height: 20
+
+if not _phylo_ok:
+    print("Skipped — tree not loaded.")
+else:
+    # Reload pruned tree for this view (re-prune from scratch)
+    _tree2 = _Phylo.read(StringIO(_nwk_raw), "newick")
+    for _t in [c for c in _tree2.get_terminals() if c.name not in _tip2missing]:
+        try: _tree2.prune(_t)
+        except: pass
+
+    _orders_present = sorted(set(_tip2order.values()) - {"Unknown"})
+    _order_palette  = {o: mcolors.to_hex(cm.get_cmap("tab20")(i / max(len(_orders_present), 1)))
+                       for i, o in enumerate(_orders_present)}
+    _order_palette["Unknown"] = "#cccccc"
+
+    # Per-order median missingness for annotation
+    _order_med = order_stats.set_index("order")["median_missing"].to_dict()
+
+    def _order_color(name):
+        o = _tip2order.get(name, "Unknown")
+        return _order_palette.get(o, "#cccccc")
+
+    _n_tips2 = len([c for c in _tree2.get_terminals() if c.name in _tip2missing])
+    _fig_h2  = max(10, _n_tips2 * 0.18)
+    fig_tree2, ax_tree2 = plt.subplots(figsize=(14, _fig_h2))
+    _label_order_colors = {
+        _tip2label[name]: _order_color(name)
+        for name in _tip2label if name in _tip2order
+    }
+
+    _Phylo.draw(_tree2, axes=ax_tree2, do_show=False,
+                label_colors=_label_order_colors,
+                label_func=lambda c: _tip2label.get(c.name, ""))
+
+    for _txt in ax_tree2.texts:
+        _lbl = _norm_species(_txt.get_text())
+        if _lbl:
+            _txt.set_color(_label_order_colors.get(_lbl, "#cccccc"))
+
+    ax_tree2.set_title("Phylacine species tree — tip colour = taxonomic order",
+                       fontsize=13, pad=10)
+    ax_tree2.set_xlabel("Branch length (My)")
+
+    # Legend: order → color + median missing
+    _handles = [
+        matplotlib.patches.Patch(
+            color=_order_palette[o],
+            label=f"{o}  (median missing: {_order_med.get(o, float('nan')):.1%})"
+        )
+        for o in _orders_present if o in _order_palette
+    ]
+    ax_tree2.legend(handles=_handles, loc="lower left",
+                    fontsize=7, framealpha=0.8,
+                    title="Order (median % missing genes)")
+    plt.tight_layout()
+
+    from IPython.display import display
+    display(fig_tree2)
+    plt.close(fig_tree2)
+```
+
+---
+
+# 8. Session Info
+
+```{python}
+#| label: session
+
+import importlib.metadata, platform
+
+print(f"Python   : {sys.version}")
+print(f"Platform : {platform.platform()}")
+print(f"Date     : {datetime.now():%Y-%m-%d %H:%M:%S}")
+print()
+for pkg in ["pandas","numpy","scipy","plotly","joblib","itables"]:
+    try:    v = importlib.metadata.version(pkg)
+    except: v = "?"
+    print(f"  {pkg:<12} {v}")
+
+print(f"\nchi2 implementation : {_chisq_path}")
+```
