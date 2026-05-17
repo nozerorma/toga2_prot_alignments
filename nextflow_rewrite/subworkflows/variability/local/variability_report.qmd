@@ -1,0 +1,282 @@
+---
+title: "Alignment Variability Report"
+date: today
+format:
+  html:
+    toc: true
+    toc-float: true
+    toc-depth: 3
+    theme: flatly
+    code-fold: true
+    embed-resources: true
+    fig-width: 11
+    fig-height: 6
+jupyter: python3
+execute:
+  dir: file
+---
+
+```{=html}
+<style>
+.cell-output-display { margin-top: 2em; }
+h2, h3 { margin-top: 1.8em; }
+</style>
+```
+
+```{python}
+#| label: setup
+#| echo: false
+
+import os, warnings
+from pathlib import Path
+
+import numpy  as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from itables import show as ishow
+import itables.options as ito
+
+warnings.filterwarnings("ignore")
+
+GENE_VARIABILITY_TSV = os.environ.get("GENE_VARIABILITY_TSV", "gene_variability.tsv")
+ENTROPY_DIR          = os.environ.get("ENTROPY_DIR",          ".")
+DOMAIN_TSV           = os.environ.get("DOMAIN_TSV",           "")
+GENE_PFAM            = os.environ.get("GENE_PFAM",            "")
+TAXID_TSV            = os.environ.get("TAXID_TSV",            "")
+FAMILY_ORDER_TSV     = os.environ.get("FAMILY_ORDER_TSV",     "")
+SPECIES_TREE         = os.environ.get("SPECIES_TREE",         "")
+
+T10 = px.colors.qualitative.T10
+TPL = "plotly_white"
+
+ito.maxBytes  = 0
+ito.maxRows   = 500
+ito.classes   = "display compact"
+ito.paging    = True
+ito.pageLength= 20
+ito.scrollX   = True
+
+def show_fig(fig, height=None):
+    kw = {"height": height} if height else {}
+    fig.update_layout(template=TPL, margin=dict(t=60, b=40), **kw)
+    fig.show()
+```
+
+```{python}
+#| label: load-data
+#| echo: false
+
+var_df = pd.read_csv(GENE_VARIABILITY_TSV, sep='\t') if Path(GENE_VARIABILITY_TSV).exists() else pd.DataFrame()
+
+domain_df = pd.DataFrame()
+if DOMAIN_TSV and Path(DOMAIN_TSV).exists() and "NO_DOMAIN" not in DOMAIN_TSV:
+    domain_df = pd.read_csv(DOMAIN_TSV, sep='\t')
+
+taxid_df = pd.DataFrame()
+if TAXID_TSV and Path(TAXID_TSV).exists():
+    taxid_df = pd.read_csv(TAXID_TSV, sep='\t')
+
+fam_order_df = pd.DataFrame()
+if FAMILY_ORDER_TSV and Path(FAMILY_ORDER_TSV).exists():
+    fam_order_df = pd.read_csv(FAMILY_ORDER_TSV, sep='\t')
+
+print(f"Loaded {len(var_df)} genes, {len(domain_df)} domain rows")
+```
+
+## Overview
+
+```{python}
+#| label: overview
+#| echo: false
+
+from IPython.display import Markdown, display
+
+n_genes = len(var_df)
+mean_var = round(var_df['mean_variability'].mean(), 4) if 'mean_variability' in var_df.columns else "N/A"
+has_domains = not domain_df.empty
+
+display(Markdown(f"""
+| Metric | Value |
+|--------|-------|
+| Genes analysed | **{n_genes}** |
+| Mean variability (all genes) | **{mean_var}** |
+| Pfam domain data | **{'yes' if has_domains else 'no'}** |
+"""))
+```
+
+## Mean variability distribution
+
+```{python}
+#| label: var-dist
+#| echo: false
+
+if 'mean_variability' in var_df.columns:
+    fig = px.histogram(var_df, x='mean_variability', nbins=60,
+                       title='Distribution of mean Valdar variability per gene',
+                       labels={'mean_variability': 'Mean variability'},
+                       color_discrete_sequence=[T10[0]])
+    fig.update_layout(bargap=0.04)
+    show_fig(fig)
+```
+
+## Most and least variable genes
+
+```{python}
+#| label: top-bottom
+#| echo: false
+
+if 'mean_variability' in var_df.columns:
+    gene_col = next((c for c in var_df.columns if 'gene' in c.lower()), var_df.columns[0])
+    top20 = var_df.nlargest(20, 'mean_variability')[[gene_col, 'mean_variability']].reset_index(drop=True)
+    bot20 = var_df.nsmallest(20, 'mean_variability')[[gene_col, 'mean_variability']].reset_index(drop=True)
+
+    fig = make_subplots(rows=1, cols=2,
+                        subplot_titles=['20 most variable genes', '20 most conserved genes'])
+    fig.add_trace(go.Bar(y=top20[gene_col], x=top20['mean_variability'],
+                         orientation='h', marker_color=T10[3], name='variable'), row=1, col=1)
+    fig.add_trace(go.Bar(y=bot20[gene_col], x=bot20['mean_variability'],
+                         orientation='h', marker_color=T10[0], name='conserved'), row=1, col=2)
+    fig.update_layout(showlegend=False, height=550)
+    show_fig(fig)
+
+    ishow(var_df.sort_values('mean_variability', ascending=False).reset_index(drop=True),
+          caption="All genes sorted by mean variability")
+```
+
+## Clade-level variability heatmap
+
+```{python}
+#| label: clade-heatmap
+#| echo: false
+
+# Look for clade entropy files in ENTROPY_DIR
+clade_files = sorted(Path(ENTROPY_DIR).glob("*.clade_entropy.tsv"))
+
+if clade_files:
+    dfs = []
+    for f in clade_files:
+        try:
+            df = pd.read_csv(f, sep='\t')
+            df['gene'] = f.name.replace('.clade_entropy.tsv', '')
+            dfs.append(df)
+        except Exception:
+            pass
+
+    if dfs:
+        clade_df = pd.concat(dfs, ignore_index=True)
+        # Identify clade and variability columns
+        clade_col = next((c for c in clade_df.columns if 'order' in c.lower() or 'clade' in c.lower()), None)
+        var_col   = next((c for c in clade_df.columns if 'variability' in c.lower() or 'entropy' in c.lower()), None)
+
+        if clade_col and var_col:
+            # Top 30 most variable genes for display
+            if 'mean_variability' in var_df.columns:
+                gene_col = next((c for c in var_df.columns if 'gene' in c.lower()), var_df.columns[0])
+                top_genes = var_df.nlargest(30, 'mean_variability')[gene_col].tolist()
+                pivot = clade_df[clade_df['gene'].isin(top_genes)].pivot_table(
+                    index=clade_col, columns='gene', values=var_col, aggfunc='mean')
+            else:
+                pivot = clade_df.pivot_table(
+                    index=clade_col, columns='gene', values=var_col, aggfunc='mean')
+
+            fig = px.imshow(pivot,
+                            color_continuous_scale='RdYlBu_r',
+                            title='Clade-level mean variability (top 30 variable genes)',
+                            labels=dict(color='Mean variability'),
+                            aspect='auto')
+            show_fig(fig, height=max(400, len(pivot) * 25))
+else:
+    display(Markdown("*No clade entropy files found — requires taxid_tsv in the variability workflow.*"))
+```
+
+## Pfam domain variability
+
+```{python}
+#| label: domain-var
+#| echo: false
+
+if not domain_df.empty:
+    dom_col = next((c for c in domain_df.columns if 'domain' in c.lower() or 'pfam' in c.lower()), None)
+    var_col = next((c for c in domain_df.columns if 'variability' in c.lower() or 'entropy' in c.lower()), None)
+
+    if dom_col and var_col:
+        top_domains = domain_df.groupby(dom_col)[var_col].median().nlargest(30).index
+        df_plot = domain_df[domain_df[dom_col].isin(top_domains)]
+        order = df_plot.groupby(dom_col)[var_col].median().sort_values().index.tolist()
+
+        fig = px.box(df_plot, x=var_col, y=dom_col,
+                     category_orders={dom_col: order},
+                     title='Variability distribution by Pfam domain (top 30 by median)',
+                     labels={var_col: 'Variability', dom_col: 'Pfam domain'},
+                     color_discrete_sequence=[T10[2]])
+        show_fig(fig, height=max(500, len(order) * 24))
+else:
+    display(Markdown("*Pfam domain variability requires --run_hmmscan or --hmmscan_domtblout.*"))
+```
+
+## Circular phylogenetic tree
+
+```{python}
+#| label: phylo-tree
+#| echo: false
+
+if SPECIES_TREE and Path(SPECIES_TREE).exists() and 'mean_variability' in var_df.columns:
+    try:
+        import toytree
+
+        tree = toytree.tree(SPECIES_TREE)
+        gene_col = next((c for c in var_df.columns if 'gene' in c.lower()), var_df.columns[0])
+
+        # Build tip → mean_variability mapping
+        var_map = var_df.set_index(gene_col)['mean_variability'].to_dict()
+
+        # Map tip names to variability (tips are species/assembly names)
+        tip_colors = []
+        tip_names  = tree.get_tip_labels()
+        vals = [var_map.get(t, np.nan) for t in tip_names]
+        vals_arr = np.array(vals, dtype=float)
+        vals_norm = (vals_arr - np.nanmin(vals_arr)) / (np.nanmax(vals_arr) - np.nanmin(vals_arr) + 1e-9)
+
+        import toyplot
+        colormap = toyplot.color.brewer.map("RdYlBu", reverse=True)
+        colors = [colormap.css(v) if not np.isnan(v) else "#cccccc" for v in vals_norm]
+
+        canvas, axes = tree.draw(
+            layout='c',
+            tip_labels=True,
+            tip_labels_style={"font-size": "6px"},
+            node_sizes=0,
+            tip_labels_colors=colors,
+            width=700,
+            height=700,
+        )
+        import toyplot.html
+        toyplot.html.render(canvas, "phylo_variability.html")
+        from IPython.display import HTML
+        display(HTML(open("phylo_variability.html").read()))
+    except ImportError:
+        display(Markdown("*toytree not installed — circular tree skipped.*"))
+    except Exception as e:
+        display(Markdown(f"*Could not render tree: {e}*"))
+else:
+    display(Markdown("*Circular tree requires --psel_species_tree (or species_tree) and a variability result.*"))
+```
+
+## Outlier species
+
+```{python}
+#| label: outliers
+#| echo: false
+
+outlier_cols = [c for c in var_df.columns if 'outlier' in c.lower()]
+if outlier_cols:
+    out_col = outlier_cols[0]
+    gene_col = next((c for c in var_df.columns if 'gene' in c.lower()), var_df.columns[0])
+    outlier_genes = var_df[var_df[out_col] > 0].sort_values(out_col, ascending=False)
+    ishow(outlier_genes[[gene_col, out_col] + outlier_cols].head(50),
+          caption="Genes with outlier species (sorted by outlier count)")
+else:
+    display(Markdown("*No outlier species columns found in gene_variability.tsv.*"))
+```

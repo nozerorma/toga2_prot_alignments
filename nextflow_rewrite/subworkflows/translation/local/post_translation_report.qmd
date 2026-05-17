@@ -1,0 +1,244 @@
+---
+title: "Post-Translation Alignment Quality Report"
+date: today
+format:
+  html:
+    toc: true
+    toc-float: true
+    toc-depth: 3
+    theme: flatly
+    code-fold: true
+    embed-resources: true
+    fig-width: 11
+    fig-height: 6
+jupyter: python3
+execute:
+  dir: file
+---
+
+```{=html}
+<style>
+.cell-output-display { margin-top: 2em; }
+h2, h3 { margin-top: 1.8em; }
+</style>
+```
+
+```{python}
+#| label: setup
+#| echo: false
+
+import os, warnings
+from pathlib import Path
+
+import numpy  as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from itables import show as ishow
+import itables.options as ito
+
+warnings.filterwarnings("ignore")
+
+# ── Parameters from environment (set by Nextflow process) ─────────────────────
+PROT_DIR         = os.environ.get("PROT_DIR",         ".")
+METADATA_TSV     = os.environ.get("METADATA_TSV",     "alignment_metadata.tsv")
+QUALITY_TSV      = os.environ.get("QUALITY_TSV",      "quality_data.tsv")
+ASSEMBLIES_TSV   = os.environ.get("ASSEMBLIES_TSV",   "")
+TAXID_TSV        = os.environ.get("TAXID_TSV",        "")
+TRANSLATION_MODE = os.environ.get("TRANSLATION_MODE", "bmge")
+
+T10 = px.colors.qualitative.T10
+TPL = "plotly_white"
+
+ito.maxBytes        = 0
+ito.maxRows         = 500
+ito.classes         = "display compact"
+ito.paging          = True
+ito.pageLength      = 20
+ito.scrollX         = True
+
+def show_fig(fig):
+    fig.update_layout(template=TPL, margin=dict(t=60, b=40))
+    fig.show()
+```
+
+```{python}
+#| label: load-data
+#| echo: false
+
+# Load metadata TSV (alignment_metadata.tsv: gene, n_seqs, aln_len, prot_len, gap_frac, ...)
+meta = pd.read_csv(METADATA_TSV, sep='\t') if Path(METADATA_TSV).exists() else pd.DataFrame()
+qual = pd.read_csv(QUALITY_TSV,  sep='\t') if Path(QUALITY_TSV).exists()  else pd.DataFrame()
+
+# Load assemblies metadata for taxonomy breakdown
+asm = pd.DataFrame()
+if ASSEMBLIES_TSV and Path(ASSEMBLIES_TSV).exists():
+    asm = pd.read_csv(ASSEMBLIES_TSV, sep='\t')
+
+# Load taxid for order/family mapping
+taxid = pd.DataFrame()
+if TAXID_TSV and Path(TAXID_TSV).exists():
+    taxid = pd.read_csv(TAXID_TSV, sep='\t')
+
+# Scan PROT_DIR for actual FASTA files and compute quick stats
+prot_files = sorted(Path(PROT_DIR).glob("*.prot.fa")) or sorted(Path(PROT_DIR).glob("*.fa"))
+print(f"Loaded {len(meta)} genes from metadata, {len(prot_files)} PROT FASTA files found")
+```
+
+## Overview
+
+```{python}
+#| label: overview
+#| echo: false
+
+n_genes   = len(meta) if len(meta) else len(prot_files)
+n_species = int(meta['n_seqs'].max()) if 'n_seqs' in meta.columns else "N/A"
+mean_seqs = round(meta['n_seqs'].mean(), 1) if 'n_seqs' in meta.columns else "N/A"
+mean_len  = round(meta['prot_len'].mean(), 1) if 'prot_len' in meta.columns else "N/A"
+
+from IPython.display import Markdown, display
+display(Markdown(f"""
+| Metric | Value |
+|--------|-------|
+| Genes processed | **{n_genes}** |
+| Max species per gene | **{n_species}** |
+| Mean sequences per gene | **{mean_seqs}** |
+| Mean protein length (aa) | **{mean_len}** |
+| Translation mode | **{TRANSLATION_MODE}** |
+"""))
+```
+
+## Species count distribution
+
+```{python}
+#| label: species-dist
+#| echo: false
+
+if 'n_seqs' in meta.columns:
+    fig = px.histogram(meta, x='n_seqs', nbins=50,
+                       labels={'n_seqs': 'Sequences per gene'},
+                       title='Distribution of sequence counts per gene',
+                       color_discrete_sequence=[T10[0]])
+    fig.update_layout(bargap=0.05)
+    show_fig(fig)
+else:
+    print("n_seqs column not found in metadata")
+```
+
+## Alignment length distribution
+
+```{python}
+#| label: aln-len
+#| echo: false
+
+cols_to_plot = [c for c in ['aln_len', 'prot_len', 'trim_len'] if c in meta.columns]
+if cols_to_plot:
+    fig = make_subplots(rows=1, cols=len(cols_to_plot),
+                        subplot_titles=[c.replace('_', ' ').title() for c in cols_to_plot])
+    for i, col in enumerate(cols_to_plot, 1):
+        fig.add_trace(go.Histogram(x=meta[col], nbinsx=50,
+                                   name=col, marker_color=T10[i-1]), row=1, col=i)
+    fig.update_layout(title="Alignment length distributions", showlegend=False)
+    show_fig(fig)
+```
+
+## BMGE trimming statistics
+
+```{python}
+#| label: bmge-trim
+#| echo: false
+
+if TRANSLATION_MODE == 'bmge' and 'trim_len' in meta.columns and 'aln_len' in meta.columns:
+    meta['frac_trimmed'] = 1 - meta['trim_len'] / meta['aln_len'].replace(0, np.nan)
+    fig = px.histogram(meta, x='frac_trimmed', nbins=50,
+                       labels={'frac_trimmed': 'Fraction trimmed by BMGE'},
+                       title='BMGE: fraction of alignment columns trimmed per gene',
+                       color_discrete_sequence=[T10[1]])
+    fig.update_layout(bargap=0.05)
+    show_fig(fig)
+
+    q25, med, q75 = meta['frac_trimmed'].quantile([0.25, 0.5, 0.75])
+    display(Markdown(f"**Median fraction trimmed:** {med:.2%} (IQR {q25:.2%}–{q75:.2%})"))
+elif TRANSLATION_MODE != 'bmge':
+    display(Markdown("*Manual translation mode — no BMGE trim stats.*"))
+```
+
+## Gap content
+
+```{python}
+#| label: gap-content
+#| echo: false
+
+gap_cols = [c for c in meta.columns if 'gap' in c.lower()]
+if gap_cols:
+    fig = px.box(meta.melt(value_vars=gap_cols, var_name='Stage', value_name='Gap fraction'),
+                 x='Stage', y='Gap fraction', color='Stage',
+                 color_discrete_sequence=T10,
+                 title='Mean gap fraction per gene by pipeline stage')
+    fig.update_layout(showlegend=False)
+    show_fig(fig)
+```
+
+## Taxonomy breakdown
+
+```{python}
+#| label: taxonomy
+#| echo: false
+
+if not taxid.empty and 'n_seqs' in meta.columns:
+    # Identify order column
+    order_col = next((c for c in taxid.columns if 'order' in c.lower()), None)
+    fam_col   = next((c for c in taxid.columns if 'family' in c.lower()), None)
+
+    if order_col and not asm.empty:
+        # Count species per order from assemblies metadata
+        asm_taxid = asm.merge(taxid, left_on=asm.columns[1], right_on=taxid.columns[1], how='left')
+        order_counts = asm_taxid[order_col].value_counts().reset_index()
+        order_counts.columns = ['Order', 'n_species']
+        order_counts = order_counts.sort_values('n_species', ascending=True).tail(25)
+
+        fig = px.bar(order_counts, x='n_species', y='Order', orientation='h',
+                     title='Species per mammalian order in dataset',
+                     color_discrete_sequence=[T10[2]])
+        fig.update_layout(height=max(400, len(order_counts) * 22))
+        show_fig(fig)
+else:
+    display(Markdown("*Taxonomy breakdown requires taxid_tsv and assemblies_tsv.*"))
+```
+
+## Assembly quality
+
+```{python}
+#| label: assembly-quality
+#| echo: false
+
+status_col = next((c for c in asm.columns if 'status' in c.lower() or 'level' in c.lower()), None)
+
+if not asm.empty and status_col:
+    status_order = ["Chromosome", "Complete Genome", "Scaffold", "Contig", "Zoonomia"]
+    counts = asm[status_col].value_counts().reindex(status_order).dropna().reset_index()
+    counts.columns = ['Assembly level', 'Count']
+
+    fig = px.bar(counts, x='Assembly level', y='Count',
+                 color='Assembly level',
+                 color_discrete_sequence=T10,
+                 title='Assemblies by quality level')
+    fig.update_layout(showlegend=False)
+    show_fig(fig)
+else:
+    display(Markdown("*Assembly quality breakdown requires assemblies_tsv with a status/level column.*"))
+```
+
+## Gene coverage table
+
+```{python}
+#| label: gene-table
+#| echo: false
+
+if not meta.empty:
+    display_cols = [c for c in ['gene', 'n_seqs', 'prot_len', 'aln_len', 'trim_len', 'gap_frac']
+                    if c in meta.columns]
+    df_show = meta[display_cols].sort_values('n_seqs', ascending=False) if display_cols else meta
+    ishow(df_show, caption="Alignment statistics per gene (sorted by species count, descending)")
+```
